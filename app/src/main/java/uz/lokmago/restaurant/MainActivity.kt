@@ -68,6 +68,11 @@ class MainActivity : ComponentActivity() {
                         onInstallUpdate = updater::completeFlexible,
                         onRetryUpdate = { updater.retryBlocking(policy) },
                         onSwitchSide = switchSide,
+                        sideloadUpdate = updater.sideload,
+                        onSideloadUpdate = { o ->
+                            // APK brauzerda yuklanadi va eski ilova ustiga o'rnatiladi (bir xil imzo)
+                            runCatching { startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(o.url))) }
+                        },
                         vm = vm,
                     )
                 })

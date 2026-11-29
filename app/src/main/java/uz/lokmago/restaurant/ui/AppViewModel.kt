@@ -31,6 +31,7 @@ class AppViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val settings: SettingsStore,
     private val menu: MenuStore,
+    private val api: uz.lokmago.restaurant.data.remote.LokmaApi,
 ) : ViewModel() {
 
     val session = sessionStore.session
@@ -92,6 +93,6 @@ class AppViewModel @Inject constructor(
     fun refreshSession() { viewModelScope.launch { auth.refreshIfStale() } }
     fun logout() { viewModelScope.launch { coordinator.logout(); sessionStore.setRole(null) } }      // after logout the first screen is the Restoran / Kuryer choice
 
-    /** Serverda versiya siyosati endpointi yo'q — majburiy yangilanish faqat Play "update priority" (UpdateManager). */
-    suspend fun updatePolicy(): VersionDto.AndroidVersion? = null
+    /** GET /api/app/version — oflayn yoki xato bo'lsa null (UpdateManager unda faqat Play'ga tayanadi). */
+    suspend fun updatePolicy(): VersionDto.AndroidVersion? = runCatching { api.appVersion().android }.getOrNull()
 }

@@ -53,6 +53,8 @@ fun LokmaGoRoot(
     onInstallUpdate: () -> Unit,
     onRetryUpdate: () -> Unit,
     onSwitchSide: () -> Unit = {},
+    sideloadUpdate: StateFlow<uz.lokmago.restaurant.update.SideloadOffer?>? = null,
+    onSideloadUpdate: (uz.lokmago.restaurant.update.SideloadOffer) -> Unit = {},
     vm: AppViewModel = hiltViewModel(),
 ) {
     val ctx = LocalContext.current
@@ -70,6 +72,7 @@ fun LokmaGoRoot(
     val req by openRequest.collectAsStateWithLifecycle()
     val ready by updateReady.collectAsStateWithLifecycle()
     val blocking by updateBlocking.collectAsStateWithLifecycle()
+    val sideloadOffer = sideloadUpdate?.collectAsStateWithLifecycle()?.value
     val snack = remember { SnackbarHostState() }
 
     val notificationsOn = readinessItems.all { it.ok }                       // true until the first check
@@ -81,6 +84,11 @@ fun LokmaGoRoot(
     LaunchedEffect(Unit) { vm.messages.collect { snack.showSnackbar(it) } }
     LaunchedEffect(ready) {
         if (ready && snack.showSnackbar("Yangilanish tayyor", "Qayta ishga tushirish", duration = SnackbarDuration.Indefinite) == SnackbarResult.ActionPerformed) onInstallUpdate()
+    }
+    // Bot/brauzerdan o'rnatilgan ilova: yangi versiya bor — bir marta (versiya bo'yicha) taklif; Long — boshqa xabarlarni to'sib qo'ymasin
+    LaunchedEffect(sideloadOffer?.versionCode) {
+        val o = sideloadOffer ?: return@LaunchedEffect
+        if (snack.showSnackbar("Yangi versiya: v${o.versionName}", "Yangilash", duration = SnackbarDuration.Long) == SnackbarResult.ActionPerformed) onSideloadUpdate(o)
     }
     LaunchedEffect(session) {
         val route = nav.currentDestination?.route

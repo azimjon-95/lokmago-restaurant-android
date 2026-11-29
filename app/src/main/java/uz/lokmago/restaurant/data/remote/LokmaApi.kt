@@ -14,6 +14,8 @@ interface LokmaApi {
     @GET("panel/me") suspend fun me(@Header("Authorization") bearer: String): RestaurantDto
     /** Sliding session: hali yaroqli token evaziga yangi 30 kunlik token. */
     @POST("panel/session/refresh") suspend fun refresh(): RefreshResponse
+    /** Ochiq: eng yangi ilova versiyasi (yangilanish taklifi uchun). */
+    @GET("app/version") suspend fun appVersion(): VersionDto
 
     /** Oxirgi 80 ta (zal buyurtmalarisiz); status = null — hammasi. */
     @GET("panel/orders") suspend fun orders(@Query("status") status: String?): List<OrderDto>
