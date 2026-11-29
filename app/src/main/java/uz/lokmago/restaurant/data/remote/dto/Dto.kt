@@ -119,6 +119,10 @@ fun OrderItemDto.toDomain(): OrderItem {
         val minimumVersion: String = "0.0.0",
         val latestVersion: String = "0.0.0",
         val forceUpdate: Boolean = false,
+        // Play'dan o'rnatilmagan telefonlar uchun (lakmago-server controllers/appRelease.js)
+        val latestVersionCode: Int = 0,
+        val apkUrl: String = "",
+        val notes: String = "",
     )
 }
 

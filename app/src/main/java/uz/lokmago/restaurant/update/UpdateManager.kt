@@ -19,7 +19,9 @@ import uz.lokmago.restaurant.data.remote.dto.VersionDto
 import uz.lokmago.restaurant.util.compareVersions
 
 /**
- * Google Play In-App Updates (never a self-hosted APK).
+ * Google Play In-App Updates — when the app was installed FROM PLAY.
+ * Installed from the restaurant bot / browser (APK): Play can't update it, so [sideload] offers the newer APK
+ * announced by GET /api/app/version (SideloadUpdate); it installs over the old one (same signing key).
  *  - normal release  -> FLEXIBLE   (downloads in background, then "Qayta ishga tushirish")
  *  - critical        -> IMMEDIATE  (full-screen, blocks the app until updated)
  * Critical = backend says forceUpdate / installed < minimumVersion, or Play update priority >= 4.
@@ -35,6 +37,18 @@ class UpdateManager(private val activity: Activity, private val launcher: Activi
     /** True while a mandatory update is required but the Play flow isn't running (e.g. user cancelled). */
     val blocking: StateFlow<Boolean> = _blocking.asStateFlow()
 
+    private val _sideload = MutableStateFlow<SideloadOffer?>(null)
+    /** Non-null — a newer APK exists and this install is not from Play: UI offers "Yangilash". */
+    val sideload: StateFlow<SideloadOffer?> = _sideload.asStateFlow()
+
+    /** Which app installed us: "com.android.vending" = Play; Telegram / a browser / null = APK (sideload). */
+    @Suppress("DEPRECATION")
+    private fun installer(): String? = runCatching {
+        val pm = activity.packageManager
+        if (android.os.Build.VERSION.SDK_INT >= 30) pm.getInstallSourceInfo(activity.packageName).installingPackageName
+        else pm.getInstallerPackageName(activity.packageName)
+    }.getOrNull()
+
     private val listener = InstallStateUpdatedListener { st ->
         if (st.installStatus() == InstallStatus.DOWNLOADED) _readyToInstall.value = true
     }
@@ -46,6 +60,15 @@ class UpdateManager(private val activity: Activity, private val launcher: Activi
 
     /** Call on every start & resume. [policy] comes from GET /app/version (may be null if offline). */
     fun check(policy: VersionDto.AndroidVersion?) {
+        val inst = installer()
+        if (!SideloadUpdate.fromPlay(inst)) {
+            // Not a Play install: Play's update API can't help (and with Play App Signing the keys differ anyway).
+            _sideload.value = policy?.let {
+                SideloadUpdate.offer(inst, BuildConfig.VERSION_CODE, it.latestVersionCode, it.latestVersion, it.apkUrl, BuildConfig.API_URL, it.notes)
+            }
+            _blocking.value = false
+            return
+        }
         val forcedByBackend = policy != null &&
             (policy.forceUpdate || compareVersions(BuildConfig.VERSION_NAME.substringBefore('-'), policy.minimumVersion) < 0)
         manager.appUpdateInfo.addOnSuccessListener { info ->
