@@ -79,3 +79,13 @@ bilan), backend 26/26 test, Gradle wrapper (rasmiy checksum bilan).
 **Tekshirilmagan:** haqiqiy lakmago-server bilan birga ishlash (faqat shartnomadan yozilgan soxta server bilan sinalgan), haqiqiy `assembleRelease` va qurilmadagi 1–9 qadamlar — bu yerda Android SDK / Google Maven
 mavjud emas edi. Loyiha hali Android Studio'da birinchi marta yig'ilmagan, shuning uchun birinchi build'da
 kompilyatsiya yoki bog'liqlik versiyasi xatolari chiqishi mumkin.
+
+## Play Market uchun .aab — bitta buyruq (macOS)
+```
+cd ~/AndroidStudioProjects/lokmago-restaurant-android
+scripts/build-aab.sh                      # parolni so'raydi (ko'rinmaydi, saqlanmaydi)
+```
+* Versiya kodi avtomatik: `YYMMDDHH` (UTC) — har yangi yig'ish oldingisidan katta. Ko'rinadigan versiya: `VERSION_NAME=1.2.0 scripts/build-aab.sh`.
+* Kalit: standart `~/.lokmago-signing/lokmago-release.jks`. Skript barcha kalitlarning SHA-256 ini ko'rsatadi — Play Console → «Ilova yaxlitligi» →
+  «Upload key certificate» bilan BIR XIL bo'lgani ishlatiladi; boshqasi: `KEYSTORE_PATH=... scripts/build-aab.sh`.
+* Yig'ishdan keyin tekshiradi: imzo (debug kalit emas), production server ichida, test manzillari yo'q. Natija: `~/AndroidStudioProjects/LGO-Business-<versiya>-<kod>.aab`.

@@ -1,0 +1,71 @@
+#!/usr/bin/env bash
+# Google Play uchun IMZOLANGAN .aab — bitta buyruq (macOS / Linux):
+#   scripts/build-aab.sh                       # versiya kodi avtomatik (YYMMDDHH: har doim oldingisidan katta)
+#   VERSION_NAME=1.2.0 scripts/build-aab.sh    # ko'rinadigan versiya
+#   KEYSTORE_PATH=~/.lokmago-signing/new-release-key/lokmago-release.jks scripts/build-aab.sh
+# Parol EKRANDA KO'RINMAYDI va hech qayerga YOZILMAYDI (faqat shu jarayonning muhitida). Natija tekshiriladi:
+# imzo (debug kalit emas), Play Console'dagi «Upload key» bilan solishtirish uchun SHA-256, ichida production server, test serverlar yo'q.
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"; cd "$ROOT"
+say() { printf '\n\033[1m%s\033[0m\n' "$*"; }; die() { printf '\n\033[31mXATO: %s\033[0m\n' "$*" >&2; exit 1; }
+
+# ---- JDK 17+ va Android SDK ----
+if [ -z "${JAVA_HOME:-}" ]; then
+  for j in "$HOME/tools/jdk-21/Contents/Home" "$HOME/tools/jdk-21" "/Applications/Android Studio.app/Contents/jbr/Contents/Home"; do
+    [ -x "$j/bin/java" ] && { export JAVA_HOME="$j"; break; }
+  done
+fi
+[ -n "${JAVA_HOME:-}" ] && [ -x "$JAVA_HOME/bin/java" ] || die "JDK topilmadi (JAVA_HOME ni o'rnating yoki Android Studio'ni o'rnating)"
+export PATH="$JAVA_HOME/bin:$PATH"
+export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
+[ -d "$ANDROID_HOME/platforms" ] || die "Android SDK topilmadi: $ANDROID_HOME (Android Studio -> SDK Manager)"
+[ -f app/google-services.json ] || die "app/google-services.json yo'q — bunday ilovaga push kelmaydi"
+
+# ---- Kalit (Play Console -> Ilova yaxlitligi -> «Upload key certificate» SHA-256 bilan bir xil bo'lishi SHART) ----
+KS="${KEYSTORE_PATH:-$HOME/.lokmago-signing/lokmago-release.jks}"
+[ -f "$KS" ] || die "Kalit fayli yo'q: $KS"
+ALIAS="${KEY_ALIAS:-lokmago}"
+fp() { printf '\n' | keytool -list -v -keystore "$1" 2>/dev/null | awk '/SHA256:/{print $2; exit}'; }
+say "Kalit: $KS  (alias: $ALIAS)"
+echo "SHA-256: $(fp "$KS")"
+for other in "$HOME"/.lokmago-signing/*.jks "$HOME"/.lokmago-signing/*/*.jks; do
+  [ -f "$other" ] && [ "$other" != "$KS" ] && echo "  (boshqa kalit ham bor: $other  SHA-256: $(fp "$other"))"
+done
+echo "Play Console'dagi «Upload key certificate» SHA-256 shu bilan BIR XIL bo'lsin. Boshqasi kerak bo'lsa: KEYSTORE_PATH=... scripts/build-aab.sh"
+if [ -z "${KEYSTORE_PASSWORD:-}" ]; then read -r -s -p "Kalit paroli: " KEYSTORE_PASSWORD; echo; fi
+[ -n "$KEYSTORE_PASSWORD" ] || die "Parol bo'sh"
+keytool -list -keystore "$KS" -storepass "$KEYSTORE_PASSWORD" -alias "$ALIAS" >/dev/null 2>&1 || die "Parol noto'g'ri yoki '$ALIAS' nomli kalit yo'q"
+
+# ---- Versiya: Play bir xil versionCode'ni qabul qilmaydi ----
+VC="${VERSION_CODE:-$(date -u +%y%m%d%H)}"
+VN="${VERSION_NAME:-1.1.0}"
+[ "$VC" -le 2100000000 ] || die "VERSION_CODE juda katta (Play chegarasi 2100000000)"
+
+export KEYSTORE_PATH="$KS" KEY_ALIAS="$ALIAS" KEYSTORE_PASSWORD KEY_PASSWORD="${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+export VERSION_CODE="$VC" VERSION_NAME="$VN"
+export PROD_API_HOST="${PROD_API_HOST:-apilokma.poppolizol.uz}"
+export API_URL="${API_URL:-https://$PROD_API_HOST}" SOCKET_URL="${SOCKET_URL:-https://$PROD_API_HOST}"
+export API_PATH_PREFIX="${API_PATH_PREFIX:-api/}" SOCKET_PATH="${SOCKET_PATH:-/socket.io/}"
+
+say "Yig'ilmoqda: LGO Business $VN (kod $VC) -> $API_URL"
+./gradlew --no-daemon :app:bundleRelease
+
+AAB="app/build/outputs/bundle/release/app-release.aab"
+[ -f "$AAB" ] || die "AAB topilmadi: $AAB"
+
+say "Tekshiruv"
+fail=0
+v="$(jarsigner -verify -verbose -certs "$AAB" 2>&1 || true)"
+echo "$v" | grep -q "jar verified" && echo "ok:   imzo to'g'ri" || { echo "FAIL: imzo tasdiqlanmadi"; fail=1; }
+echo "$v" | grep -qi "CN=Android Debug" && { echo "FAIL: DEBUG kalit bilan imzolangan"; fail=1; }
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+unzip -q "$AAB" 'base/dex/*' 'base/manifest/*' -d "$T"
+grep -aq "$PROD_API_HOST" "$T"/base/dex/*.dex && echo "ok:   ichida $PROD_API_HOST" || { echo "FAIL: $PROD_API_HOST topilmadi"; fail=1; }
+if grep -aqE "localhost|10\.0\.2\.2|127\.0\.0\.1|ngrok|api-test" "$T"/base/dex/*.dex; then echo "FAIL: test server manzili bor"; fail=1; else echo "ok:   test server manzillari yo'q"; fi
+[ "$fail" = 0 ] || die "Tekshiruvdan o'tmadi — bu faylni Play'ga YUKLAMANG"
+
+OUT="$ROOT/../LGO-Business-$VN-$VC.aab"
+cp "$AAB" "$OUT"
+say "TAYYOR: $(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")  ($(du -h "$OUT" | cut -f1))"
+echo "Imzo SHA-256: $(fp "$KS")  <- Play Console «Upload key» bilan solishtiring"
+echo "Play Console -> Ilova -> Test / Production -> Yangi reliz -> shu .aab ni yuklang."
