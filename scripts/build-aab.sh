@@ -70,17 +70,26 @@ AAB="app/build/outputs/bundle/release/app-release.aab"
 
 say "Tekshiruv"
 fail=0
-v="$(jarsigner -verify -verbose -certs "$AAB" 2>&1 || true)"
-echo "$v" | grep -q "jar verified" && echo "ok:   imzo to'g'ri" || { echo "FAIL: imzo tasdiqlanmadi"; fail=1; }
-echo "$v" | grep -qi "CN=Android Debug" && { echo "FAIL: DEBUG kalit bilan imzolangan"; fail=1; }
+# Imzo: AAB'ni imzolagan sertifikat AYNAN tanlangan kalitniki bo'lishi shart (jarsigner ba'zi JDK'larda yo'q — keytool har doim bor)
+want="$(fp "$KS")"
+got="$(keytool -printcert -jarfile "$AAB" 2>/dev/null | awk '/SHA256:/{print $2; exit}')"
+if [ -z "$got" ]; then echo "FAIL: AAB imzolanmagan"; fail=1
+elif [ "$got" != "$want" ]; then echo "FAIL: AAB boshqa kalit bilan imzolangan ($got)"; fail=1
+else echo "ok:   imzo — tanlangan kalit ($got)"; fi
+keytool -printcert -jarfile "$AAB" 2>/dev/null | grep -qi "CN=Android Debug" && { echo "FAIL: DEBUG kalit bilan imzolangan"; fail=1; }
+if command -v jarsigner >/dev/null 2>&1; then
+  jarsigner -verify "$AAB" 2>&1 | grep -q "jar verified" && echo "ok:   jarsigner: fayl butun" || { echo "FAIL: jarsigner tasdiqlamadi (fayl buzilgan?)"; fail=1; }
+fi
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
-unzip -q "$AAB" 'base/dex/*' 'base/manifest/*' -d "$T"
-grep -aq "$PROD_API_HOST" "$T"/base/dex/*.dex && echo "ok:   ichida $PROD_API_HOST" || { echo "FAIL: $PROD_API_HOST topilmadi"; fail=1; }
-if grep -aqE "localhost|10\.0\.2\.2|127\.0\.0\.1|ngrok|api-test" "$T"/base/dex/*.dex; then echo "FAIL: test server manzili bor"; fail=1; else echo "ok:   test server manzillari yo'q"; fi
+unzip -q "$AAB" 'base/dex/*' -d "$T"
+grep -aq "https://$PROD_API_HOST" "$T"/base/dex/*.dex && echo "ok:   server: https://$PROD_API_HOST" || { echo "FAIL: https://$PROD_API_HOST topilmadi"; fail=1; }
+# Faqat MANZIL ko'rinishidagi test serverlar. Bitta «localhost» so'zi kutubxonalarda (Socket.IO/OkHttp standart qiymati) bor — u xato emas.
+bad="$(cat "$T"/base/dex/*.dex | grep -aoE "(https?|wss?)://(localhost|127\.0\.0\.1|10\.0\.2\.2|[A-Za-z0-9.-]*ngrok[A-Za-z0-9.-]*|api-test[A-Za-z0-9.-]*)[^[:space:]\"]{0,40}" | sort -u | head -5)"
+if [ -n "$bad" ]; then echo "FAIL: test server manzili bor:"; echo "$bad" | sed 's/^/      /'; fail=1; else echo "ok:   test server manzillari yo'q"; fi
 [ "$fail" = 0 ] || die "Tekshiruvdan o'tmadi — bu faylni Play'ga YUKLAMANG"
 
 OUT="$ROOT/../LGO-Business-$VN-$VC.aab"
 cp "$AAB" "$OUT"
 say "TAYYOR: $(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")  ($(du -h "$OUT" | cut -f1))"
-echo "Imzo SHA-256: $(fp "$KS")  <- Play Console «Upload key» bilan solishtiring"
+echo "Imzo SHA-256: $want  <- Play Console «Upload key» bilan solishtiring"
 echo "Play Console -> Ilova -> Test / Production -> Yangi reliz -> shu .aab ni yuklang."
