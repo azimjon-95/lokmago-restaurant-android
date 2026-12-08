@@ -86,6 +86,7 @@ cd ~/AndroidStudioProjects/lokmago-restaurant-android
 scripts/build-aab.sh                      # parolni so'raydi (ko'rinmaydi, saqlanmaydi)
 ```
 * Versiya kodi avtomatik: `YYMMDDHH` (UTC) — har yangi yig'ish oldingisidan katta. Ko'rinadigan versiya: `VERSION_NAME=1.2.0 scripts/build-aab.sh`.
-* Kalit: standart `~/.lokmago-signing/lokmago-release.jks`. Skript barcha kalitlarning SHA-256 ini ko'rsatadi — Play Console → «Ilova yaxlitligi» →
-  «Upload key certificate» bilan BIR XIL bo'lgani ishlatiladi; boshqasi: `KEYSTORE_PATH=... scripts/build-aab.sh`.
+* Kalit va parol: `env.properties`dan (KEYSTORE_PATH, KEY_ALIAS, KEYSTORE_PASSWORD, KEY_PASSWORD; git'da yo'q). Boshqa fayl: `ENV_FILE=/yo'l/env.properties`.
+  Yo'q bo'lsa — kalitni tanlash va parol so'raladi (ko'rinmaydi). Skript barcha kalitlarning SHA-256 ini ko'rsatadi: Play Console → «Ilova yaxlitligi» →
+  «Upload key certificate» bilan BIR XIL bo'lishi shart.
 * Yig'ishdan keyin tekshiradi: imzo (debug kalit emas), production server ichida, test manzillari yo'q. Natija: `~/AndroidStudioProjects/LGO-Business-<versiya>-<kod>.aab`.

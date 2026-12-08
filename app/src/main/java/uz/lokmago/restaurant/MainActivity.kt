@@ -48,7 +48,7 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
         )
         // "Kassa rejimi": while the app is open the screen stays on (a restaurant phone on the counter, on a charger)
-        androidx.lifecycle.lifecycleScope.launch {
+        lifecycleScope.launch {
             repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
                 settings.state.map { it.keepAwake }.distinctUntilChanged().collect {
                     if (it) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)

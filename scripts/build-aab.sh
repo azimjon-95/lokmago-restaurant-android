@@ -22,9 +22,24 @@ export ANDROID_HOME="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/s
 [ -f app/google-services.json ] || die "app/google-services.json yo'q — bunday ilovaga push kelmaydi"
 
 # ---- Kalit (Play Console -> Ilova yaxlitligi -> «Upload key certificate» SHA-256 bilan bir xil bo'lishi SHART) ----
-KS="${KEYSTORE_PATH:-$HOME/.lokmago-signing/lokmago-release.jks}"
+# Manba tartibi: muhit o'zgaruvchilari -> ENV_FILE (standart: ./env.properties, git'da yo'q) -> so'rash.
+ENV_FILE="${ENV_FILE:-$ROOT/env.properties}"
+prop() { [ -f "$ENV_FILE" ] && sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" "$ENV_FILE" | tail -1 | tr -d '\r' || true; }
+[ -f "$ENV_FILE" ] && echo "Sozlamalar: $ENV_FILE"
+KS="${KEYSTORE_PATH:-$(prop KEYSTORE_PATH)}"; KS="${KS/#\~/$HOME}"
+ALIAS="${KEY_ALIAS:-$(prop KEY_ALIAS)}"; ALIAS="${ALIAS:-lokmago}"
+KEYSTORE_PASSWORD="${KEYSTORE_PASSWORD:-$(prop KEYSTORE_PASSWORD)}"
+KEY_PASSWORD="${KEY_PASSWORD:-$(prop KEY_PASSWORD)}"
+if [ -z "$KS" ]; then
+  KEYS=(); for k in "$HOME"/.lokmago-signing/*.jks "$HOME"/.lokmago-signing/*/*.jks; do [ -f "$k" ] && KEYS+=("$k"); done   # bash 3.2 (macOS): mapfile yo'q
+  [ ${#KEYS[@]} -gt 0 ] || die "Kalit topilmadi (~/.lokmago-signing). scripts/generate-keystore.sh bilan yarating"
+  if [ ${#KEYS[@]} -eq 1 ]; then KS="${KEYS[0]}"; else
+    echo "Qaysi kalit Play Console'da ro'yxatdan o'tgan? (SHA-256 ni Play Console bilan solishtiring)"
+    for i in "${!KEYS[@]}"; do echo "  $((i+1))) ${KEYS[$i]}"; done
+    read -r -p "Raqam: " n; KS="${KEYS[$((n-1))]:-}"
+  fi
+fi
 [ -f "$KS" ] || die "Kalit fayli yo'q: $KS"
-ALIAS="${KEY_ALIAS:-lokmago}"
 fp() { printf '\n' | keytool -list -v -keystore "$1" 2>/dev/null | awk '/SHA256:/{print $2; exit}'; }
 say "Kalit: $KS  (alias: $ALIAS)"
 echo "SHA-256: $(fp "$KS")"
