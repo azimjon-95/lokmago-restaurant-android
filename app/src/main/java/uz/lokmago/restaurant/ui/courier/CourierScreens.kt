@@ -64,10 +64,10 @@ fun CourierRoot(vm: CourierViewModel = hiltViewModel()) {
             Box(Modifier.weight(1f)) {
                 when (tab) { 0 -> HomeTab(vm, ui, onOpenEarnings = { tab = 2 }); 1 -> OrdersTab(vm, ui); 2 -> EarningsTab(ui); else -> ProfileTab(vm, ui) }
             }
-            BottomBar(tab, ui.offers.size + (if (ui.active != null) 1 else 0)) { tab = it }
+            BottomBar(tab, ui.offers.size + ui.actives.size) { tab = it }
         }
         val offer = ui.offers.firstOrNull { it.id !in skipped }
-        if (ui.onShift && ui.active == null && offer != null && tab != 3) {
+        if (ui.onShift && ui.hasRoom && offer != null && tab != 3) {
             OfferModal(offer, ui.busy, onAccept = { vm.accept(offer.id); tab = 1 }, onReject = { skipped += offer.id }, onExpire = { skipped += offer.id })
         }
     }
@@ -180,11 +180,11 @@ private fun HomeTab(vm: CourierViewModel, ui: CourierUi, onOpenEarnings: () -> U
                     Text(if (ui.onShift) "Onlayn" else "Oflayn", color = Cr.Text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
                     Text(if (ui.onShift) "Buyurtmalar qabul qilinmoqda" else "Smena yopiq. Yoqing — buyurtma olasiz", color = Cr.Muted, fontSize = 12.sp)
                 }
-                Switch(ui.onShift, { on -> if (on) begin() else if (ui.active == null) vm.endShift() },
-                    enabled = !ui.busy && !(ui.onShift && ui.active != null),
+                Switch(ui.onShift, { on -> if (on) begin() else if (ui.actives.isEmpty()) vm.endShift() },
+                    enabled = !ui.busy && !(ui.onShift && ui.actives.isNotEmpty()),
                     colors = SwitchDefaults.colors(checkedTrackColor = Cr.Green, checkedThumbColor = Color.White, uncheckedTrackColor = Color(0xFFD1D5DB), uncheckedThumbColor = Color.White, uncheckedBorderColor = Color.Transparent))
             }
-            if (ui.onShift && ui.active != null) Text("Smenani yakunlash uchun avval buyurtmani topshiring", color = Cr.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
+            if (ui.onShift && ui.actives.isNotEmpty()) Text("Smenani yakunlash uchun avval buyurtmalarni topshiring", color = Cr.Muted, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
             if (denied) Text("Joylashuv ruxsatisiz smena boshlab bo'lmaydi: buyurtma sizga yaqinlik bo'yicha beriladi. Sozlamalar → Ilovalar → Joylashuv → «Ilova ishlatilayotganda».", color = Cr.Red, fontSize = 12.sp, modifier = Modifier.padding(start = 6.dp, top = 6.dp))
         }
         if (ui.districts.isNotEmpty()) item { DistrictsCard(ui.districts, ui.workDistricts, ui.busy, onSave = vm::saveDistricts) }
@@ -212,13 +212,15 @@ private fun HomeTab(vm: CourierViewModel, ui: CourierUi, onOpenEarnings: () -> U
                 }
             }
         }
-        val a = ui.active
-        if (a != null) item { ActiveCard(a, ui.busy, vm::pickup, vm::deliver) }
-        else if (ui.onShift) {
-            item { Text("Yaqin atrofdagi buyurtmalar", color = Cr.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-            if (ui.offers.isEmpty()) item { Empty("Hozircha buyurtma yo'q", "Yangi yetkazish chiqqanda bildirishnoma va ovoz bilan xabar beramiz") }
+        if (ui.actives.isNotEmpty()) {
+            item { BoardSummary(ui.actives.size, ui.maxActive, ui.totalEarningSom, ui.totalCollectSom) }
+            items(ui.actives, key = { orderKey(it) }) { a -> TaskCard(a, ui.routes[a.id], ui.myLoc, ui.busy, onPickup = { vm.pickup(orderKey(a)) }, onDeliver = { vm.deliver(orderKey(a)) }) }
+        }
+        if (ui.onShift && ui.hasRoom) {
+            item { Text(if (ui.actives.isEmpty()) "Yaqin atrofdagi buyurtmalar" else "Yana buyurtma olish mumkin (${ui.maxActive - ui.actives.size} ta joy)", color = Cr.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+            if (ui.offers.isEmpty()) item { Empty("Hozircha buyurtma yo'q", "Restoran qabul qilgan buyurtma shu yerda chiqadi — bildirishnoma va ovoz bilan xabar beramiz") }
             items(ui.offers, key = { it.id }) { o -> OfferCard(o, ui.busy) { vm.accept(o.id) } }
-        } else item { Empty("Ish boshlang", "«Onlayn»ni yoqing — yaqin atrofdagi buyurtmalar shu yerda chiqadi") }
+        } else if (!ui.onShift) item { Empty("Ish boshlang", "«Onlayn»ni yoqing — yaqin atrofdagi buyurtmalar shu yerda chiqadi") }
     }
 }
 
@@ -242,55 +244,6 @@ private fun OfferCard(o: COfferDto, busy: Boolean, onAccept: () -> Unit) = CrCar
     Spacer(Modifier.height(12.dp))
     CrButton("Qabul qilish", loading = busy, onClick = onAccept)
 }
-
-@Composable
-private fun ActiveCard(a: CActiveDto, busy: Boolean, onPickup: () -> Unit, onDeliver: () -> Unit) {
-    val ctx = LocalContext.current
-    fun nav(lat: Double?, lng: Double?, label: String) { if (lat != null && lng != null) runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng(${Uri.encode(label)})"))) } }
-    fun call(phone: String) { if (phone.isNotBlank()) runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone"))) } }
-    CrCard(border = true) {
-        Text("FAOL BUYURTMA  #${a.orderCode}", color = Cr.Orange, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
-        Spacer(Modifier.height(10.dp))
-        // Ikki bosqich (LokmaGo qutisi): 1) restorandan olish → «Taomni oldim»  2) mijozga yetkazish → «Yetkazildi». Server topshirishni olishdan OLDIN rad etadi (409).
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            StepDot(1, "Restorandan olish", done = !a.canPickup, current = a.canPickup, Modifier.weight(1f))
-            Box(Modifier.width(18.dp).height(2.dp).background(if (!a.canPickup) Cr.Green else Cr.Line))
-            StepDot(2, "Mijozga yetkazish", done = false, current = !a.canPickup, Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(12.dp))
-        StopRow(Cr.Green, a.restaurantName, a.restaurantAddress, "")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 24.dp, top = 8.dp)) {
-            Pill("Xaritada", R.drawable.ic_map) { nav(a.restaurantLat, a.restaurantLng, a.restaurantName) }
-            if (a.restaurantPhone.isNotBlank()) Pill("Qo'ng'iroq", R.drawable.ic_phone) { call(a.restaurantPhone) }
-        }
-        Spacer(Modifier.height(14.dp))
-        StopRow(Cr.Orange, a.customerName.ifBlank { "Mijoz" }, listOf(a.addressLabel, a.addressNote).filter { it.isNotBlank() }.joinToString(" • "), "")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(start = 24.dp, top = 8.dp)) {
-            Pill("Xaritada", R.drawable.ic_map) { nav(a.lat, a.lng, a.customerName.ifBlank { "Mijoz" }) }
-            if (a.customerPhone.isNotBlank()) Pill("Qo'ng'iroq", R.drawable.ic_phone) { call(a.customerPhone) }
-        }
-        Spacer(Modifier.height(14.dp))
-        a.items.forEach { Text("• ${it.quantity}× ${it.name}", color = Cr.Text, fontSize = 14.sp) }
-        if (a.note.isNotBlank()) Text("Izoh: ${a.note}", color = Cr.OrangeDark, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
-        Spacer(Modifier.height(12.dp))
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Cr.OrangeSoft).padding(14.dp)) {
-            Text(if (a.isPaid) "To'langan — mijozdan pul olinmaydi" else "Mijozdan olinadi: ${a.collectAmount.som()}", color = Cr.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-            Text("Sizning daromadingiz: ${a.deliveryFee.som()}" + if (a.freeDelivery) " (mijozga yetkazish tekin)" else "", color = Cr.Orange, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
-        }
-        Spacer(Modifier.height(14.dp))
-        if (a.canPickup) CrButton("Taomni oldim", loading = busy, onClick = onPickup)
-        else CrButton("Yetkazildi", loading = busy, enabled = a.canDeliver, onClick = onDeliver)
-    }
-}
-
-@Composable private fun StepDot(n: Int, label: String, done: Boolean, current: Boolean, modifier: Modifier) =
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(24.dp).clip(CircleShape).background(if (done) Cr.Green else if (current) Cr.Orange else Cr.Line), contentAlignment = Alignment.Center) {
-            Text(if (done) "✓" else "$n", color = if (done || current) Color.White else Cr.Muted, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.width(6.dp))
-        Text(label, color = if (current || done) Cr.Text else Cr.Muted, fontSize = 12.sp, fontWeight = if (current) FontWeight.Bold else FontWeight.Normal, maxLines = 1)
-    }
 
 /** «Ish tumanlari»: kuryer qaysi tumanlarda ishlashini o'zi tanlaydi (masalan bugun Chust tumanida). Tanlanmasa buyurtma ko'rinmaydi. */
 @Composable
@@ -329,20 +282,15 @@ private fun DistrictsCard(all: List<CDistrictDto>, selected: List<String>, busy:
     }
 }
 
-@Composable private fun Pill(text: String, icon: Int, onClick: () -> Unit) =
-    Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Cr.OrangeSoft).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        LgIcon(icon, Cr.Orange, 18.dp); Spacer(Modifier.width(6.dp)); Text(text, color = Cr.Orange, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-    }
-
 @Composable
 private fun OrdersTab(vm: CourierViewModel, ui: CourierUi) {
     var seg by rememberSaveable { mutableStateOf(0) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Buyurtmalar", color = Cr.Text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold) }
-        item { CrSegment(listOf("Faol (${if (ui.active != null) 1 else 0})", "Tarix"), seg) { seg = it } }
+        item { CrSegment(listOf("Faol (${ui.actives.size})", "Tarix"), seg) { seg = it } }
         if (seg == 0) {
-            val a = ui.active
-            if (a != null) item { ActiveCard(a, ui.busy, vm::pickup, vm::deliver) } else item { Empty("Faol buyurtma yo'q", "Qabul qilgan buyurtmangiz shu yerda ko'rinadi") }
+            if (ui.actives.isEmpty()) item { Empty("Faol buyurtma yo'q", "Qabul qilgan buyurtmangiz shu yerda ko'rinadi") }
+            items(ui.actives, key = { orderKey(it) }) { a -> TaskCard(a, ui.routes[a.id], ui.myLoc, ui.busy, onPickup = { vm.pickup(orderKey(a)) }, onDeliver = { vm.deliver(orderKey(a)) }) }
         } else {
             if (ui.history.isEmpty()) item { Empty("Hali yetkazish yo'q", "Topshirgan buyurtmalaringiz shu yerda ko'rinadi") }
             items(ui.history, key = { it.id }) { h ->

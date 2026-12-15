@@ -145,6 +145,19 @@ fun OrderDetailScreen(onBack: () -> Unit, vm: OrderDetailViewModel = hiltViewMod
                     ui.notice?.let { Text(it, color = Lg.Orange, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lg.Orange.copy(alpha = 0.12f)).padding(12.dp)) }
 
+                    o.courier?.let { c ->
+                        SectionCard {
+                            Text("LokmaGo kuryeri", color = Lg.TextSecondary, fontSize = 12.sp)
+                            Spacer(Modifier.height(6.dp))
+                            CourierEtaLine(c)
+                            c.phone?.let { p ->
+                                Spacer(Modifier.height(10.dp))
+                                Row(Modifier.clickableNoRipple { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$p"))) }, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    LgIcon(R.drawable.ic_phone, Lg.Green); Text("${c.name}: $p", color = Lg.Green, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+                        }
+                    }
                     SectionCard {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             LgIcon(R.drawable.ic_user, Lg.Muted); Column { Text("Mijoz", color = Lg.TextSecondary, fontSize = 12.sp); Text(o.customerName ?: "—", color = Lg.Text, fontWeight = FontWeight.SemiBold) }

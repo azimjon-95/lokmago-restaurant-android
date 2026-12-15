@@ -65,6 +65,8 @@ class SocketManager @Inject constructor(private val json: Json) {
             on("order:new") { a -> parse(a)?.let { _events.tryEmit(if (it.isPartial) SocketEvent.OrderTouched(it.id) else SocketEvent.OrderNew(it.toDomain())) } }
             on("order:update") { a -> parse(a)?.let { _events.tryEmit(if (it.isPartial) SocketEvent.OrderTouched(it.id) else SocketEvent.OrderUpdated(it.toDomain())) } }
             // dish:stop = { dishId, isAvailable, stoppedCount }: the server's own number, used for the badge at once
+            // Kuryer yaqinlashganda (≥1 daq o'zgarsa) — buyurtmani qayta yuklaymiz: ETA to'liq ko'rinishda keladi
+            on("order:courier-eta") { a -> (a.getOrNull(0) as? org.json.JSONObject)?.optString("orderId")?.takeIf { it.isNotBlank() }?.let { _events.tryEmit(SocketEvent.OrderTouched(it)) } }
             on("dish:stop") { a -> _events.tryEmit(SocketEvent.MenuChanged((a.getOrNull(0) as? org.json.JSONObject)?.optInt("stoppedCount", -1)?.takeIf { it >= 0 })) }
             on("dish:update") { _events.tryEmit(SocketEvent.MenuChanged()) }
             on("order:delivery-reminder") { a -> parseReminder(a)?.let { _events.tryEmit(SocketEvent.DeliveryReminder(it.orderId, it.reminderCount)) } }

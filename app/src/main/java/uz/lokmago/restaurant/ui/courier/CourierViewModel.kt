@@ -17,11 +17,16 @@ import uz.lokmago.restaurant.data.repo.AppError
 
 data class CourierUi(
     val loaded: Boolean = false, val onShift: Boolean = false, val shift: CShiftDto? = null,
-    val offers: List<COfferDto> = emptyList(), val active: CActiveDto? = null,
+    val offers: List<COfferDto> = emptyList(), val actives: List<CActiveDto> = emptyList(), val maxActive: Int = 3,
+    val totalEarningSom: Long = 0, val totalCollectSom: Long = 0, val myLoc: CLoc? = null, val routes: Map<String, CRouteDto> = emptyMap(),
     val history: List<CHistoryDto> = emptyList(), val stats: CStats? = null,
     val districts: List<CDistrictDto> = emptyList(), val workDistricts: List<String> = emptyList(), val wallet: CWallet? = null,
     val busy: Boolean = false, val message: String? = null,
-)
+) {
+    /** Eski kod uchun: birinchi faol buyurtma. */
+    val active: CActiveDto? get() = actives.firstOrNull()
+    val hasRoom: Boolean get() = actives.size < maxActive
+}
 
 /** Kuryer tomonining BITTA ko'rinish-modeli: smena, takliflar (har 5 s yangilanadi), faol buyurtma, tarix, hisobot. */
 @HiltViewModel
@@ -54,12 +59,36 @@ class CourierViewModel @Inject constructor(
     private suspend fun load() {
         try {
             val shift = courierCall { api.shift() }
-            val active = if (shift.activeAssignmentId != null) courierCall { api.active() }.active else null
-            val offers = if (shift.onShift && active == null) courierCall { api.offers() } else emptyList()
-            ui.value = ui.value.copy(loaded = true, onShift = shift.onShift, shift = shift.shift, active = active, offers = offers)
+            val board = loadBoard(shift)
+            // Yangi taklif — joy bor ekan (1…3 ta buyurtma bir vaqtda). Eski server bitta chegara qo'yadi: offers() o'zi bo'sh qaytaradi.
+            val offers = if (shift.onShift && board.orders.size < board.maxActive) courierCall { api.offers() } else emptyList()
+            ui.value = ui.value.copy(loaded = true, onShift = shift.onShift, shift = shift.shift, actives = board.orders, maxActive = board.maxActive,
+                totalEarningSom = board.totalEarningSom, totalCollectSom = board.totalCollectSom, myLoc = board.location, offers = offers)
+            refreshRoutes(board.orders)
             // the service follows the SERVER's truth (also after the app was killed / the phone restarted)
             if (shift.onShift) CourierLocationService.start(ctx) else CourierLocationService.stop(ctx)
         } catch (e: AppError) { if (e !is AppError.Unauthorized) ui.value = ui.value.copy(loaded = true) }
+    }
+
+    /** Yangi server: `active/all`. Eski server (404): bitta `active` ni 1 elementli taxtaga o'raymiz — ilova buzilmaydi. */
+    private suspend fun loadBoard(shift: CShiftState): CBoardDto =
+        try { courierCall { api.activeAll() } }
+        catch (e: AppError) {
+            if (e is AppError.Unauthorized) throw e
+            val a = if (shift.activeAssignmentId != null) courierCall { api.active() }.active else null
+            CBoardDto(orders = listOfNotNull(a), maxActive = 1, totalEarningSom = a?.earningSom?.takeIf { it > 0 } ?: a?.deliveryFee ?: 0L)
+        }
+
+    private var routeAt = 0L
+    /** Yo'l chizig'i har ~20 s (har 5 s emas — server tashqi marshrut xizmatini siyrak chaqiradi); buyurtma tugasa chizig'i o'chadi. */
+    private suspend fun refreshRoutes(orders: List<CActiveDto>) {
+        val now = System.currentTimeMillis()
+        val keep = ui.value.routes.filterKeys { id -> orders.any { it.id == id } }
+        if (now - routeAt < 20_000 && keep.keys.containsAll(orders.map { it.id })) { ui.value = ui.value.copy(routes = keep); return }
+        routeAt = now
+        val fresh = keep.toMutableMap()
+        for (o in orders) runCatching { courierCall { api.route(o.id) } }.onSuccess { if (it.ok) fresh[o.id] = it }
+        ui.value = ui.value.copy(routes = fresh)
     }
 
     private fun act(block: suspend () -> Unit) = viewModelScope.launch {
@@ -70,10 +99,10 @@ class CourierViewModel @Inject constructor(
 
     fun startShift() = act { courierCall { api.startShift() }; CourierLocationService.start(ctx); registrar.ensureRegistered(); load() }
     fun endShift() = act { courierCall { api.endShift() }; CourierLocationService.stop(ctx); load() }
-    fun accept(id: String) = act { val r = courierCall { api.accept(id) }; ui.value = ui.value.copy(active = r.active); load() }
-    /** «Taomni oldim» — restorandan oldi; keyingi qadam «Topshirdim». */
-    fun pickup() = act { val r = courierCall { api.pickup() }; ui.value = ui.value.copy(active = r.active ?: ui.value.active, message = "Taom olindi ✓ — mijozga boring"); load() }
-    fun deliver() = act { courierCall { api.deliver() }; ui.value = ui.value.copy(message = "Buyurtma topshirildi ✓"); load(); loadStats() }
+    fun accept(id: String) = act { courierCall { api.accept(id) }; routeAt = 0; load() }
+    /** «Taomni oldim» (aynan shu buyurtma) — mijoz ma'lumoti ochiladi; keyingi qadam «Topshirdim». */
+    fun pickup(orderId: String) = act { courierCall { api.pickup(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Taom olindi ✓ — mijoz ma'lumoti ochildi"); load() }
+    fun deliver(orderId: String) = act { courierCall { api.deliver(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Buyurtma topshirildi ✓"); load(); loadStats() }
     fun loadHistory() = viewModelScope.launch { runCatching { courierCall { api.history(50) } }.onSuccess { ui.value = ui.value.copy(history = it) } }
     fun loadStats() = viewModelScope.launch { runCatching { courierCall { api.stats() } }.onSuccess { ui.value = ui.value.copy(stats = it) } }
     fun clearMessage() { ui.value = ui.value.copy(message = null) }

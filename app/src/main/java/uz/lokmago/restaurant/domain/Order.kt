@@ -63,6 +63,8 @@ data class Order(
     val lat: Double? = null,
     val lng: Double? = null,
     val items: List<OrderItem> = emptyList(),
+    /** LokmaGo kuryeri biriktirilgan bo'lsa: kim va restoranga necha daqiqada yetib keladi (jonli). */
+    val courier: CourierInfo? = null,
 ) {
     /** Next action the restaurant can take, or null when nothing is left to do. */
     fun nextAction(): NextAction? = when (status) {
@@ -75,6 +77,16 @@ data class Order(
         }
         OrderStatus.DELIVERING -> NextAction(OrderStatus.DELIVERED, "Yetkazildi")
         else -> null
+    }
+}
+
+/** `etaMin`: null = hali noma'lum; 0 = restoranda. `pickedUp` bo'lsa ETA kerak emas (taom olingan). */
+data class CourierInfo(val name: String, val phone: String?, val etaMin: Int?, val atRestaurant: Boolean, val pickedUp: Boolean) {
+    val label: String get() = when {
+        pickedUp -> "$name taomni oldi — mijozga yo'lda"
+        atRestaurant || etaMin == 0 -> "$name restoranda"
+        etaMin != null -> "$name ~$etaMin daqiqada yetib keladi"
+        else -> "$name restoranga yo'lda"
     }
 }
 

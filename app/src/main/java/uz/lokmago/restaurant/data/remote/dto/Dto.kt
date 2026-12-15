@@ -63,6 +63,8 @@ import uz.lokmago.restaurant.domain.*
     val rating: Int? = null,
     val comment: String? = null,
     val ratedAt: String? = null,
+    /** LokmaGo kuryeri (server panelOrderView.lokmaCourierView): ism, jonli «necha daqiqada restoranga yetadi». Restoran o'z kuryerida null. */
+    val lokmaCourier: LokmaCourierDto? = null,
 ) {
     /** Soketdagi qisqa `{ _id, status }` (to'liq ko'rinish olinmaganda) — to'liq buyurtma emas. */
     val isPartial: Boolean get() = createdAt == null
@@ -86,8 +88,14 @@ import uz.lokmago.restaurant.domain.*
         lat = addressLat,
         lng = addressLng,
         items = items.map { it.toDomain() },
+        courier = lokmaCourier?.takeIf { it.assigned }?.let { CourierInfo(it.name.ifBlank { "Kuryer" }, it.phone.takeIf { p -> p.isNotBlank() }, it.etaMin, it.atRestaurant, !it.pickedUpAt.isNullOrBlank()) },
     )
 }
+
+@Serializable data class LokmaCourierDto(
+    val assigned: Boolean = false, val name: String = "", val phone: String = "", val vehicle: String = "",
+    val etaMin: Int? = null, val etaDistanceM: Int? = null, val atRestaurant: Boolean = false, val pickedUpAt: String? = null,
+)
 
 /** Oshxona AYNAN qaysi hajmni tayyorlashini bilsin: "Lorus Set (6 Kishilik Set)". */
 fun OrderItemDto.toDomain(): OrderItem {

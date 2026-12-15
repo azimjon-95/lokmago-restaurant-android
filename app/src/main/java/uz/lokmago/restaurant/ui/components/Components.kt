@@ -134,8 +134,19 @@ fun OrderCard(order: Order, modifier: Modifier = Modifier, highlight: Boolean = 
                 LgIcon(if (order.payment.name == "CARD") R.drawable.ic_card else R.drawable.ic_cash, Lg.TextSecondary, 14.dp)
                 Text(order.payment.label, color = Lg.TextSecondary, fontSize = Dt.fontMeta)
             }
+            order.courier?.let { CourierEtaLine(it) }
         }
         if (!compact) Box(Modifier.fillMaxHeight().padding(end = 8.dp), contentAlignment = Alignment.CenterEnd) { LgIcon(R.drawable.ic_chevron_right, Lg.Blue.copy(alpha = 0.45f), 16.dp) }
+    }
+}
+
+/** «Kuryer Ali ~6 daqiqada yetib keladi» — restoran kuryerni kutib oshxonani muvofiqlashtiradi. Rang: yo'lda = ko'k, restoranda = yashil. */
+@Composable
+fun CourierEtaLine(c: uz.lokmago.restaurant.domain.CourierInfo, modifier: Modifier = Modifier) {
+    val color = if (c.atRestaurant || c.etaMin == 0 || c.pickedUp) Lg.Green else Lg.Blue
+    Row(modifier.clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LgIcon(R.drawable.ic_delivery, color, 14.dp)
+        Text(c.label, color = color, fontSize = Dt.fontMeta, fontWeight = FontWeight.SemiBold)
     }
 }
 

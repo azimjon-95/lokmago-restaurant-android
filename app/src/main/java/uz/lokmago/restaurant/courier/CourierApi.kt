@@ -28,7 +28,14 @@ import uz.lokmago.restaurant.data.remote.dto.OkDto
     // Bosqichlar (LokmaGo qutisi): to_restaurant → «Taomni oldim» → to_customer → «Topshirdim». Havola oqimida: darhol to_customer.
     val kind: String = "", val stage: String = "", val pickedUp: Boolean = false, val canPickup: Boolean = false, val canDeliver: Boolean = true,
     val earningSom: Long = 0, val freeDelivery: Boolean = false,
+    // Jonli (server courierEta): mijoz ma'lumoti «Taomni oldim»gacha yopiq (customerHidden), etaMin — keyingi to'xtashgacha ~daqiqa
+    val customerHidden: Boolean = false, val etaMin: Int? = null, val distanceM: Int? = null, val atRestaurant: Boolean = false, val nearCustomer: Boolean = false,
+    val legToCustomerMin: Int? = null, val legToCustomerM: Int? = null,
 )
+@Serializable data class CLoc(val lat: Double = 0.0, val lng: Double = 0.0)
+@Serializable data class CBoardDto(val orders: List<CActiveDto> = emptyList(), val maxActive: Int = 3, val totalEarningSom: Long = 0, val totalCollectSom: Long = 0, val location: CLoc? = null)
+@Serializable data class CRouteDto(val ok: Boolean = true, val target: String = "", val points: List<List<Double>> = emptyList(), val distanceKm: Double? = null, val durationMin: Int? = null)
+@Serializable data class CStepReq(val orderId: String)
 @Serializable data class CPickupRes(val ok: Boolean = true, val already: Boolean = false, val active: CActiveDto? = null)
 @Serializable data class CDistrictDto(val id: String = "", val uz: String = "", val group: String = "")
 @Serializable data class CDistrictsRes(val districts: List<CDistrictDto> = emptyList())
@@ -64,8 +71,12 @@ interface CourierApi {
     @POST("courier-app/offers/{id}/accept") suspend fun accept(@Path("id") id: String): CAcceptRes
     @GET("courier-app/active") suspend fun active(): CActiveRes
     /** «Taomni oldim»: serverda kuryerning joylashuvi restoran bilan solishtiriladi (uzoq bo'lsa adminga belgilanadi). */
-    @POST("courier-app/active/pickup") suspend fun pickup(): CPickupRes
-    @POST("courier-app/active/deliver") suspend fun deliver(): OkDto
+    @POST("courier-app/active/pickup") suspend fun pickup(@Body b: CStepReq): CPickupRes
+    @POST("courier-app/active/deliver") suspend fun deliver(@Body b: CStepReq): OkDto
+    /** 1…3 ta faol buyurtma + jonli ETA + jami daromad (yangi server). Eski serverda 404 — ilova `active()` ga qaytadi. */
+    @GET("courier-app/active/all") suspend fun activeAll(): CBoardDto
+    /** Keyingi to'xtashgacha yo'l chizig'i (xarita): olinmagan → restoran, olingan → mijoz. */
+    @GET("courier-app/active/{id}/route") suspend fun route(@Path("id") id: String): CRouteDto
     @GET("courier-app/history") suspend fun history(@Query("limit") limit: Int = 30): List<CHistoryDto>
     @GET("courier-app/stats") suspend fun stats(): CStats
     @POST("courier-app/devices") suspend fun registerDevice(@Body b: CDeviceReq)

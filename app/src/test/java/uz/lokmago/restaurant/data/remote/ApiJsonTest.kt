@@ -5,6 +5,9 @@ import org.junit.Assert.*
 import org.junit.Test
 import uz.lokmago.restaurant.courier.CDeviceReq
 import uz.lokmago.restaurant.courier.CMeReq
+import uz.lokmago.restaurant.courier.CBoardDto
+import uz.lokmago.restaurant.courier.CStepReq
+import uz.lokmago.restaurant.data.remote.dto.OrderDto
 import uz.lokmago.restaurant.data.remote.dto.DeviceRegisterRequest
 
 /**
@@ -39,5 +42,29 @@ class ApiJsonTest {
     @Test fun `unknown fields from a newer server are ignored`() {
         val r = ApiJson.decodeFromString<CMeReq>("{\"workDistricts\":[\"chust\"],\"somethingNew\":1}")
         assertEquals(listOf("chust"), r.workDistricts)
+    }
+
+    @Test fun `courier board from the server decodes - several orders, hidden customer, live ETA`() {
+        val j = """{"orders":[{"id":"o1","orderId":"o1","orderCode":"31","stage":"to_restaurant","canPickup":true,"canDeliver":false,"customerHidden":true,
+            "customerPhone":"","addressLabel":"Pop","lat":null,"lng":null,"etaMin":4,"distanceM":900,"atRestaurant":false,"legToCustomerMin":7,"earningSom":27000,"extraNew":1},
+            {"id":"o2","orderId":"o2","stage":"to_customer","pickedUp":true,"canDeliver":true,"customerHidden":false,"customerPhone":"+998901112233","lat":40.88,"lng":71.12,"etaMin":3}],
+            "maxActive":3,"totalEarningSom":54000,"totalCollectSom":266000,"location":{"lat":40.87,"lng":71.11,"ts":1}}"""
+        val b = ApiJson.decodeFromString<CBoardDto>(j)
+        assertEquals(2, b.orders.size); assertEquals(3, b.maxActive); assertEquals(54000L, b.totalEarningSom)
+        assertTrue(b.orders[0].customerHidden); assertEquals(4, b.orders[0].etaMin); assertNull(b.orders[0].lat)
+        assertFalse(b.orders[1].customerHidden); assertEquals("+998901112233", b.orders[1].customerPhone)
+    }
+
+    @Test fun `pickup and deliver send the order id - the server picks THAT order among several`() {
+        assertEquals("{\"orderId\":\"abc\"}", ApiJson.encodeToString(CStepReq("abc")))
+    }
+
+    @Test fun `restaurant order with a LokmaGo courier gets a live ETA line`() {
+        val o = ApiJson.decodeFromString<OrderDto>("""{"_id":"x1","status":"preparing","lokmaCourier":{"assigned":true,"name":"Ali","phone":"+998901","etaMin":6,"atRestaurant":false,"pickedUpAt":null}}""").toDomain()
+        assertEquals("Ali ~6 daqiqada yetib keladi", o.courier?.label)
+        val near = ApiJson.decodeFromString<OrderDto>("""{"_id":"x2","status":"ready","lokmaCourier":{"assigned":true,"name":"Ali","etaMin":0,"atRestaurant":true}}""").toDomain()
+        assertEquals("Ali restoranda", near.courier?.label)
+        val none = ApiJson.decodeFromString<OrderDto>("""{"_id":"x3","status":"ready","lokmaCourier":{"assigned":false}}""").toDomain()
+        assertNull(none.courier)
     }
 }
