@@ -42,6 +42,19 @@ struct OrderItem: Decodable, Identifiable {
 
 private struct Customer: Decodable { let name: String?; let phone: String? }
 
+/// `lokmaCourier` — LokmaGo kuryeri; `etaMin`: nil = noma'lum, 0 = restoranda; `pickedUpAt` bo'lsa taom olingan.
+struct CourierInfo: Decodable {
+    let assigned: Bool?; let name: String?; let phone: String?; let etaMin: Int?; let atRestaurant: Bool?; let pickedUpAt: String?
+    var who: String { (name ?? "").isEmpty ? "Kuryer" : name! }
+    var label: String {
+        if pickedUpAt != nil { return "\(who) taomni oldi — mijozga yo'lda" }
+        if atRestaurant == true || etaMin == 0 { return "\(who) restoranda" }
+        if let m = etaMin { return "\(who) ~\(m) daqiqada yetib keladi" }
+        return "\(who) restoranga yo'lda"
+    }
+    var arrived: Bool { pickedUpAt != nil || atRestaurant == true || etaMin == 0 }
+}
+
 /// /api/panel/orders... (services/panelOrderView.js → toPanelOrder)
 struct RestaurantOrder: Decodable, Identifiable {
     let id: String; let number: String; var status: String; let createdAt: Int64
@@ -51,10 +64,12 @@ struct RestaurantOrder: Decodable, Identifiable {
     let lat: Double?; let lng: Double?; let items: [OrderItem]
     /// Customer rating / comment (Order.rating, comment, ratedAt) — shown on the "Mijozlar izohlari" page.
     let rating: Int?; let comment: String?; let ratedAt: Int64?
+    /// LokmaGo kuryeri (panelOrderView.lokmaCourierView): kim va restoranga necha daqiqada yetib keladi (jonli). Restoran o'z kuryerida nil.
+    let courier: CourierInfo?
 
     enum CodingKeys: String, CodingKey {
         case id = "_id", dailyNumber, status, createdAt, fulfillment, paymentMethod, subtotal, deliveryFee, total
-        case customer, phone, address, addressLat, addressLng, items, rating, comment, ratedAt
+        case customer, phone, address, addressLat, addressLng, items, rating, comment, ratedAt, lokmaCourier
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -80,6 +95,7 @@ struct RestaurantOrder: Decodable, Identifiable {
         items = (try? c.decode([OrderItem].self, forKey: .items)) ?? []
         itemsCount = items.reduce(0) { $0 + max($1.quantity, 0) }
         rating = (try? c.decodeIfPresent(Int.self, forKey: .rating)) ?? nil
+        courier = ((try? c.decodeIfPresent(CourierInfo.self, forKey: .lokmaCourier)) ?? nil).flatMap { $0.assigned == true ? $0 : nil }
         comment = ((try? c.decodeIfPresent(String.self, forKey: .comment)) ?? nil).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         let ratedIso = ((try? c.decodeIfPresent(String.self, forKey: .ratedAt)) ?? nil) ?? ""
         ratedAt = ratedIso.isEmpty ? nil : ISO8601DateFormatter().date(from: ratedIso).map { Int64($0.timeIntervalSince1970 * 1000) } ?? f.date(from: ratedIso).map { Int64($0.timeIntervalSince1970 * 1000) }

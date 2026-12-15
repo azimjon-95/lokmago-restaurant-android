@@ -64,6 +64,15 @@ struct OrderDetailScreen: View {
         VStack(alignment: .leading, spacing: Dt.spaceGap) {
             Text(hhmmDate(o.createdAt)).font(.system(size: 13)).foregroundStyle(Dt.textSecondary)
 
+            if let c = o.courier {
+                SectionCard {
+                    Text("LokmaGo kuryeri").font(.system(size: 12)).foregroundStyle(Dt.textSecondary)
+                    CourierEtaLine(c: c)
+                    if let p = c.phone, !p.isEmpty, let url = URL(string: "tel:" + p.filter { $0.isNumber || $0 == "+" }) {
+                        Link(destination: url) { HStack(spacing: 8) { LgIcon(name: "ic_phone", color: Dt.green); Text("\(c.who): \(p)").font(.system(size: 15, weight: .semibold)).foregroundStyle(Dt.green) } }
+                    }
+                }
+            }
             SectionCard {
                 HStack(spacing: 10) {
                     LgIcon(name: "ic_user", color: Dt.textSecondary)

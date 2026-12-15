@@ -20,7 +20,19 @@ struct CActive: Decodable, Identifiable {
     let items: [CItem]?; let deliveryFee: Int64?; let isPaid: Bool?; let collectAmount: Int64?
     // Bosqichlar (LokmaGo qutisi): to_restaurant → «Taomni oldim» → to_customer → «Topshirdim». Havola oqimida canPickup yo'q (nil/false).
     let kind: String?; let stage: String?; let pickedUp: Bool?; let canPickup: Bool?; let canDeliver: Bool?; let freeDelivery: Bool?
+    // Jonli (server courierEta): mijoz ma'lumoti «Taomni oldim»gacha yopiq (customerHidden); etaMin — keyingi to'xtashgacha ~daqiqa
+    let orderId: String?; let earningSom: Int64?; let customerHidden: Bool?; let etaMin: Int?; let distanceM: Int?
+    let atRestaurant: Bool?; let nearCustomer: Bool?; let legToCustomerMin: Int?
+    /// Bir nechta buyurtmada AYNAN shuni tanlash uchun (havola oqimida orderId yo'q → id).
+    var key: String { (orderId?.isEmpty == false) ? orderId! : id }
+    var earning: Int64 { (earningSom ?? 0) > 0 ? earningSom! : (deliveryFee ?? 0) }
 }
+struct CLoc: Decodable { let lat: Double; let lng: Double }
+/// `GET courier-app/active/all`: 1…maxActive ta faol buyurtma + jami daromad/naqd + kuryerning o'rni.
+struct CBoard: Decodable { let orders: [CActive]?; let maxActive: Int?; let totalEarningSom: Int64?; let totalCollectSom: Int64?; let location: CLoc? }
+/// `GET courier-app/active/:id/route`: keyingi to'xtashgacha yo'l chizig'i; points = [[lat,lng],…].
+struct CRoute: Decodable { let ok: Bool?; let target: String?; let points: [[Double]]?; let distanceKm: Double?; let durationMin: Int? }
+struct CStepReq: Encodable { let orderId: String }
 struct CPickupRes: Decodable { let ok: Bool?; let already: Bool?; let active: CActive? }
 struct CDistrict: Decodable, Identifiable { let id: String; let uz: String?; let group: String? }
 struct CDistrictsRes: Decodable { let districts: [CDistrict]? }

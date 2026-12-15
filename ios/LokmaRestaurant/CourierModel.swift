@@ -13,7 +13,15 @@ import CoreLocation
     @Published private(set) var onShift = false
     @Published private(set) var shift: CShift?
     @Published private(set) var offers: [COffer] = []
-    @Published private(set) var active: CActive?
+    @Published private(set) var actives: [CActive] = []          // 1…maxActive ta buyurtma bir vaqtda
+    @Published private(set) var maxActive = 3
+    @Published private(set) var totalEarning: Int64 = 0
+    @Published private(set) var totalCollect: Int64 = 0
+    @Published private(set) var myLoc: CLoc?
+    @Published private(set) var routes: [String: CRoute] = [:]
+    private var routeAt = Date.distantPast
+    var active: CActive? { actives.first }                        // eski kod uchun
+    var hasRoom: Bool { actives.count < maxActive }
     @Published private(set) var districts: [CDistrict] = []
     @Published private(set) var workDistricts: [String] = []
     private var meLoaded = false
@@ -45,7 +53,7 @@ import CoreLocation
         }
         return error is URLError ? "Internet yo'q. Ulanishni tekshiring." : error.localizedDescription
     }
-    private func signOutLocally() { KeychainStore.saveCourier(nil); token = nil; poll?.cancel(); CourierLocation.shared.stop(); onShift = false; offers = []; active = nil; meLoaded = false; workDistricts = [] }
+    private func signOutLocally() { KeychainStore.saveCourier(nil); token = nil; poll?.cancel(); CourierLocation.shared.stop(); onShift = false; offers = []; actives = []; routes = [:]; meLoaded = false; workDistricts = [] }
 
     // ---- kirish / chiqish ----
     func signIn(login: String, password: String) async -> String? {
@@ -83,12 +91,32 @@ import CoreLocation
         do {
             let s: CShiftState = try await send("courier-app/shift")
             onShift = s.onShift ?? false; shift = s.shift
-            if s.activeAssignmentId != nil { let a: CActiveRes = try await send("courier-app/active"); active = a.active } else { active = nil }
-            offers = (onShift && active == nil) ? try await send("courier-app/offers") : []
+            let board = try await loadBoard(s)
+            actives = board.orders ?? []; maxActive = max(1, board.maxActive ?? 3); myLoc = board.location
+            totalEarning = board.totalEarningSom ?? 0; totalCollect = board.totalCollectSom ?? 0
+            offers = (onShift && actives.count < maxActive) ? try await send("courier-app/offers") : []
+            await refreshRoutes()
             loaded = true
             if !meLoaded { meLoaded = true; await loadMe() }
             if onShift { startLocation() } else { CourierLocation.shared.stop() }          // joylashuv SERVER holatiga ergashadi (ilova o'ldirilgan bo'lsa ham)
         } catch { if let e = error as? APIError, case .http(401, _) = e { signOutLocally() }; loaded = true }
+    }
+
+    /// Yangi server: `active/all`. Eski server (404): bitta `active` ni 1 elementli taxtaga o'raymiz — ilova buzilmaydi.
+    private func loadBoard(_ s: CShiftState) async throws -> CBoard {
+        do { return try await send("courier-app/active/all") }
+        catch let e as APIError { if case .http(401, _) = e { throw e } }
+        let a: CActiveRes? = s.activeAssignmentId != nil ? try await send("courier-app/active") : nil
+        let one = a?.active
+        return CBoard(orders: one.map { [$0] } ?? [], maxActive: 1, totalEarningSom: one?.earning ?? 0, totalCollectSom: one?.collectAmount ?? 0, location: nil)
+    }
+    /// Yo'l chizig'i har ~20 s (har 5 s emas — server tashqi marshrut xizmatini siyrak chaqiradi); tugagan buyurtmaniki o'chadi.
+    private func refreshRoutes(force: Bool = false) async {
+        let ids = Set(actives.map { $0.key })
+        routes = routes.filter { ids.contains($0.key) }
+        if !force, Date().timeIntervalSince(routeAt) < 20, ids.isSubset(of: Set(routes.keys)) { return }
+        routeAt = Date()
+        for a in actives { if let r: CRoute = try? await send("courier-app/active/\(a.key)/route"), r.ok != false { routes[a.key] = r } }
     }
 
     private func act(_ block: () async throws -> Void) async {
@@ -114,10 +142,10 @@ import CoreLocation
         }
     }
     func endShift() async { await act { let _: CShiftState = try await send("courier-app/shift/end", method: "POST"); CourierLocation.shared.stop(); await refresh() } }
-    func accept(_ id: String) async { await act { let r: CAcceptRes = try await send("courier-app/offers/\(id)/accept", method: "POST"); active = r.active; await refresh() } }
-    /// «Taomni oldim» — restorandan oldi; keyingi qadam «Topshirdim».
-    func pickup() async { await act { let r: CPickupRes = try await send("courier-app/active/pickup", method: "POST"); if let a = r.active { active = a }; message = "Taom olindi ✓ — mijozga boring"; await refresh() } }
-    func deliver() async { await act { let _: OkResponse = try await send("courier-app/active/deliver", method: "POST"); message = "Buyurtma topshirildi ✓"; await refresh(); await loadStats() } }
+    func accept(_ id: String) async { await act { let _: CAcceptRes = try await send("courier-app/offers/\(id)/accept", method: "POST"); routeAt = .distantPast; await refresh() } }
+    /// «Taomni oldim» (AYNAN shu buyurtma) — mijoz ma'lumoti ochiladi; keyingi qadam «Topshirdim».
+    func pickup(_ orderId: String) async { await act { let _: CPickupRes = try await send("courier-app/active/pickup", method: "POST", body: CStepReq(orderId: orderId)); routeAt = .distantPast; message = "Taom olindi ✓ — mijoz ma'lumoti ochildi"; await refresh() } }
+    func deliver(_ orderId: String) async { await act { let _: OkResponse = try await send("courier-app/active/deliver", method: "POST", body: CStepReq(orderId: orderId)); routeAt = .distantPast; message = "Buyurtma topshirildi ✓"; await refresh(); await loadStats() } }
     func loadHistory() async { if let h: [CHistory] = try? await send("courier-app/history?limit=50") { history = h } }
     func loadStats() async { if let s: CStats = try? await send("courier-app/stats") { stats = s } }
     func testPush() async { await act { let r: CSent = try await send("courier-app/devices/test", method: "POST"); message = (r.sent ?? 0) > 0 ? "Test yuborildi: bildirishnoma kelishi kerak" : "Telefon serverda ro'yxatda emas — ilovani qayta oching" } }

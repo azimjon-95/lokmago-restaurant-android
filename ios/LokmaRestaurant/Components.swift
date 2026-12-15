@@ -66,6 +66,18 @@ struct BellButton: View {
     }
 }
 
+/// «Kuryer Ali ~6 daqiqada yetib keladi» — restoran kuryerni kutib oshxonani muvofiqlashtiradi. Yo'lda = ko'k, restoranda/olingan = yashil.
+struct CourierEtaLine: View {
+    let c: CourierInfo
+    var body: some View {
+        let color = c.arrived ? Dt.green : Dt.blue
+        HStack(spacing: 6) {
+            LgIcon(name: "ic_delivery", color: color, size: 14)
+            Text(c.label).font(.system(size: Dt.fontMeta, weight: .semibold)).foregroundStyle(color)
+        }.padding(.horizontal, 8).padding(.vertical, 4).background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
 struct OrderRow: View {
     let order: RestaurantOrder
     var highlight = false
@@ -93,6 +105,7 @@ struct OrderRow: View {
                         Text(order.paymentTitle).font(.system(size: Dt.fontMeta)).foregroundStyle(Dt.textSecondary)
                     }
                 }
+                if let c = order.courier { CourierEtaLine(c: c) }
             }
             .padding(.horizontal, Dt.spaceCardPad).padding(.vertical, 12)
             if !compact { LgIcon(name: "ic_chevron_right", color: Dt.blue.opacity(0.45), size: 16).padding(.trailing, 10) }

@@ -1,6 +1,7 @@
 import SwiftUI
 import CoreLocation
 import UIKit
+import MapKit
 
 /// BITTA ilova, IKKI tomon: birinchi ochilganda va HAR CHIQISHDAN KEYIN «Restoran boshqaruvi» yoki «Kuryer» tanlanadi; tanlangani bilan login/parol so'raladi.
 /// Moslashuvchan: iPhone'da o'zgarishsiz; iPad / landshaft'da kontent markazdagi ustun (640 pt), cho'zilgan emas.
@@ -157,7 +158,7 @@ struct CourierRootView: View {
     @State private var tab = 0
     @State private var skipped: Set<String> = []          // «Rad etish» — faqat shu telefonda ko'rsatmaslik
 
-    private var offer: COffer? { (courier.onShift && courier.active == nil && tab != 3) ? courier.offers.first { !skipped.contains($0.id) } : nil }
+    private var offer: COffer? { (courier.onShift && courier.hasRoom && tab != 3) ? courier.offers.first { !skipped.contains($0.id) } : nil }
 
     var body: some View {
         Group {
@@ -169,7 +170,7 @@ struct CourierRootView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Cr.surface)
-        .safeAreaInset(edge: .bottom, spacing: 0) { CourierTabBar(tab: $tab, badge: courier.offers.count + (courier.active != nil ? 1 : 0)) }
+        .safeAreaInset(edge: .bottom, spacing: 0) { CourierTabBar(tab: $tab, badge: courier.offers.count + courier.actives.count) }
         .fullScreenCover(isPresented: Binding(get: { offer != nil }, set: { _ in })) {
             if let o = offer { OfferModalView(o: o, onAccept: { Task { await courier.accept(o.id) }; tab = 1 }, onReject: { skipped.insert(o.id) }, onExpire: { skipped.insert(o.id) }) }
         }
@@ -269,12 +270,12 @@ struct HomeTab: View {
                         Text(courier.onShift ? "Buyurtmalar qabul qilinmoqda" : "Smena yopiq. Yoqing — buyurtma olasiz").font(.system(size: 12)).foregroundStyle(Cr.muted)
                     }
                     Spacer()
-                    Toggle("", isOn: Binding(get: { courier.onShift }, set: { on in Task { if on { await courier.beginShift() } else if courier.active == nil { await courier.endShift() } } }))
-                        .labelsHidden().tint(Cr.green).disabled(courier.busy || (courier.onShift && courier.active != nil))
+                    Toggle("", isOn: Binding(get: { courier.onShift }, set: { on in Task { if on { await courier.beginShift() } else if courier.actives.isEmpty { await courier.endShift() } } }))
+                        .labelsHidden().tint(Cr.green).disabled(courier.busy || (courier.onShift && !courier.actives.isEmpty))
                 }
                 .padding(16).background(courier.onShift ? Cr.greenSoft : Color.white, in: RoundedRectangle(cornerRadius: 20))
                 .overlay(RoundedRectangle(cornerRadius: 20).stroke(courier.onShift ? Cr.green.opacity(0.4) : Cr.line, lineWidth: 1))
-                if courier.onShift && courier.active != nil { Text("Smenani yakunlash uchun avval buyurtmani topshiring").font(.system(size: 12)).foregroundStyle(Cr.muted) }
+                if courier.onShift && !courier.actives.isEmpty { Text("Smenani yakunlash uchun avval buyurtmalarni topshiring").font(.system(size: 12)).foregroundStyle(Cr.muted) }
                 if courier.locationDenied { Text("Joylashuv ruxsatisiz smena ishlamaydi: buyurtma sizga yaqinlik bo'yicha beriladi. Sozlamalar → LGO Business → Joylashuv → «Ilova ishlatilganda».").font(.system(size: 12)).foregroundStyle(Cr.red) }
 
                 DistrictsCard()
@@ -295,12 +296,15 @@ struct HomeTab: View {
                         Text("Ulanish: " + (!courier.onShift ? "—" : (courier.linkOK == false ? "Uzilgan (qayta uriniladi)" : "Barqaror"))).font(.system(size: 12)).foregroundStyle(Cr.muted)
                     }.padding(.top, 8)
                 }
-                if let a = courier.active { ActiveCard(a: a) }
-                else if courier.onShift {
-                    Text("Yaqin atrofdagi buyurtmalar").font(.system(size: 16, weight: .bold)).foregroundStyle(Cr.text)
-                    if courier.offers.isEmpty { empty("Hozircha buyurtma yo'q", "Yangi yetkazish chiqqanda bildirishnoma va ovoz bilan xabar beramiz") }
+                if !courier.actives.isEmpty {
+                    BoardSummary()
+                    ForEach(courier.actives) { a in TaskCard(a: a) }
+                }
+                if courier.onShift && courier.hasRoom {
+                    Text(courier.actives.isEmpty ? "Yaqin atrofdagi buyurtmalar" : "Yana buyurtma olish mumkin (\(courier.maxActive - courier.actives.count) ta joy)").font(.system(size: 16, weight: .bold)).foregroundStyle(Cr.text)
+                    if courier.offers.isEmpty { empty("Hozircha buyurtma yo'q", "Restoran qabul qilgan buyurtma shu yerda chiqadi — bildirishnoma va ovoz bilan xabar beramiz") }
                     ForEach(courier.offers) { o in OfferCard(o: o) }
-                } else { empty("Ish boshlang", "«Onlayn»ni yoqing — yaqin atrofdagi buyurtmalar shu yerda chiqadi") }
+                } else if !courier.onShift { empty("Ish boshlang", "«Onlayn»ni yoqing — yaqin atrofdagi buyurtmalar shu yerda chiqadi") }
             }.padding(16).padding(.bottom, 12)
         }
         .refreshable { await courier.refresh() }
@@ -333,59 +337,6 @@ struct OfferCard: View {
     }
 }
 
-struct ActiveCard: View {
-    let a: CActive
-    @EnvironmentObject private var courier: CourierModel
-    private func open(_ lat: Double?, _ lng: Double?, _ label: String) {
-        guard let lat, let lng, let url = URL(string: "http://maps.apple.com/?ll=\(lat),\(lng)&q=\(label.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")") else { return }
-        UIApplication.shared.open(url)
-    }
-    private func call(_ phone: String?) { if let p = phone?.filter({ $0.isNumber || $0 == "+" }), !p.isEmpty, let url = URL(string: "tel:\(p)") { UIApplication.shared.open(url) } }
-    private func pill(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) { LgIcon(name: icon, color: Cr.orange, size: 18); Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Cr.orange) }
-                .padding(.horizontal, 12).padding(.vertical, 8).background(Cr.orangeSoft, in: RoundedRectangle(cornerRadius: 12))
-        }.buttonStyle(.plain)
-    }
-    private func step(_ n: Int, _ label: String, done: Bool, current: Bool) -> some View {
-        HStack(spacing: 6) {
-            Text(done ? "✓" : "\(n)").font(.system(size: 12, weight: .bold)).foregroundStyle(done || current ? Color.white : Cr.muted)
-                .frame(width: 24, height: 24).background(done ? Cr.green : (current ? Cr.orange : Cr.line), in: Circle())
-            Text(label).font(.system(size: 12, weight: current ? .bold : .regular)).foregroundStyle(current || done ? Cr.text : Cr.muted).lineLimit(1)
-        }.frame(maxWidth: .infinity, alignment: .leading)
-    }
-    private func stop(_ c: Color, _ title: String, _ address: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Circle().fill(c).frame(width: 12, height: 12).padding(.top, 5)
-            VStack(alignment: .leading, spacing: 1) { Text(title).font(.system(size: 15, weight: .bold)).foregroundStyle(Cr.text); Text(address).font(.system(size: 13)).foregroundStyle(Cr.muted) }
-        }
-    }
-    var body: some View {
-        CrCard {
-            Text("FAOL BUYURTMA  #" + (a.orderCode ?? "")).font(.system(size: 12, weight: .heavy)).foregroundStyle(Cr.orange).tracking(1)
-            // Ikki bosqich (LokmaGo qutisi): 1) restorandan olish → «Taomni oldim»  2) mijozga yetkazish → «Yetkazildi». Server topshirishni olishdan OLDIN rad etadi (409).
-            HStack(spacing: 6) {
-                step(1, "Restorandan olish", done: a.canPickup != true, current: a.canPickup == true)
-                Rectangle().fill(a.canPickup != true ? Cr.green : Cr.line).frame(width: 18, height: 2)
-                step(2, "Mijozga yetkazish", done: false, current: a.canPickup != true)
-            }.padding(.top, 10)
-            stop(Cr.green, a.restaurantName ?? "Restoran", a.restaurantAddress ?? "").padding(.top, 12)
-            HStack(spacing: 8) { pill("Xaritada", "ic_map") { open(a.restaurantLat, a.restaurantLng, a.restaurantName ?? "Restoran") }
-                if let p = a.restaurantPhone, !p.isEmpty { pill("Qo'ng'iroq", "ic_phone") { call(p) } } }.padding(.leading, 24).padding(.top, 8)
-            stop(Cr.orange, (a.customerName ?? "").isEmpty ? "Mijoz" : a.customerName!, [a.addressLabel, a.addressNote].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " • ")).padding(.top, 14)
-            HStack(spacing: 8) { pill("Xaritada", "ic_map") { open(a.lat, a.lng, "Mijoz") }
-                if let p = a.customerPhone, !p.isEmpty { pill("Qo'ng'iroq", "ic_phone") { call(p) } } }.padding(.leading, 24).padding(.top, 8)
-            ForEach(Array((a.items ?? []).enumerated()), id: \.offset) { _, i in Text("• \(i.quantity ?? 0)× " + (i.name ?? "")).font(.system(size: 14)).foregroundStyle(Cr.text) }.padding(.top, 14)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(a.isPaid == true ? "To'langan — mijozdan pul olinmaydi" : "Mijozdan olinadi: \(som(a.collectAmount ?? 0))").font(.system(size: 15, weight: .bold)).foregroundStyle(Cr.text)
-                Text("Sizning daromadingiz: \(som(a.deliveryFee ?? 0))" + (a.freeDelivery == true ? " (mijozga yetkazish tekin)" : "")).font(.system(size: 14, weight: .heavy)).foregroundStyle(Cr.orange)
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(14).background(Cr.orangeSoft, in: RoundedRectangle(cornerRadius: 14)).padding(.top, 12)
-            if a.canPickup == true { CrButton(title: "Taomni oldim", loading: courier.busy) { Task { await courier.pickup() } }.padding(.top, 14) }
-            else { CrButton(title: "Yetkazildi", loading: courier.busy, enabled: a.canDeliver ?? true) { Task { await courier.deliver() } }.padding(.top, 14) }
-        }
-    }
-}
-
 struct OrdersTab: View {
     @EnvironmentObject private var courier: CourierModel
     @State private var seg = 0
@@ -393,9 +344,10 @@ struct OrdersTab: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Buyurtmalar").font(.system(size: 24, weight: .heavy)).foregroundStyle(Cr.text)
-                CrSegment(options: ["Faol (\(courier.active != nil ? 1 : 0))", "Tarix"], selected: $seg)
+                CrSegment(options: ["Faol (\(courier.actives.count))", "Tarix"], selected: $seg)
                 if seg == 0 {
-                    if let a = courier.active { ActiveCard(a: a) } else { empty("Faol buyurtma yo'q", "Qabul qilgan buyurtmangiz shu yerda ko'rinadi") }
+                    if courier.actives.isEmpty { empty("Faol buyurtma yo'q", "Qabul qilgan buyurtmangiz shu yerda ko'rinadi") }
+                    ForEach(courier.actives) { a in TaskCard(a: a) }
                 } else {
                     if courier.history.isEmpty { empty("Hali yetkazish yo'q", "Topshirgan buyurtmalaringiz shu yerda ko'rinadi") }
                     ForEach(courier.history) { h in
@@ -509,5 +461,142 @@ private struct DistrictsCard: View {
                 }.preferredColorScheme(.light)
             }
         }
+    }
+}
+
+
+// MARK: - Vazifa kartalari (1…3 buyurtma bir vaqtda): ETA · mini-xarita (MapKit, kalit kerak emas) · navigator · mijoz ma'lumoti «Taomni oldim»dan keyin
+
+private func openNav(_ lat: Double?, _ lng: Double?, _ label: String, yandex: Bool = false) {
+    guard let lat, let lng else { return }
+    let apple = URL(string: "http://maps.apple.com/?daddr=\(lat),\(lng)&dirflg=d&q=\(label.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? "")")
+    if yandex, let y = URL(string: "yandexnavi://build_route_on_map?lat_to=\(lat)&lon_to=\(lng)") {
+        UIApplication.shared.open(y) { ok in if !ok, let apple { UIApplication.shared.open(apple) } }
+    } else if let apple { UIApplication.shared.open(apple) }
+}
+private func dial(_ phone: String?) { if let p = phone?.filter({ $0.isNumber || $0 == "+" }), !p.isEmpty, let url = URL(string: "tel:\(p)") { UIApplication.shared.open(url) } }
+private func distText(_ m: Int) -> String { m < 950 ? "\(m / 10 * 10) m" : String(format: "%.1f km", Double(m) / 1000) }
+
+/// Yuqori panel: nechta buyurtma, jami daromad, naqd.
+struct BoardSummary: View {
+    @EnvironmentObject private var courier: CourierModel
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Qo'lingizda").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.7))
+                Text("\(courier.actives.count) / \(courier.maxActive) buyurtma").font(.system(size: 20, weight: .heavy)).foregroundStyle(.white)
+                if courier.totalCollect > 0 { Text("Mijozlardan olinadi: \(som(courier.totalCollect))").font(.system(size: 12)).foregroundStyle(Color(red: 1, green: 0.7, blue: 0.48)) }
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text("Daromadingiz").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.7))
+                Text(som(courier.totalEarning)).font(.system(size: 20, weight: .heavy)).foregroundStyle(Cr.orange)
+            }
+        }.padding(16).background(Cr.dark, in: RoundedRectangle(cornerRadius: 20))
+    }
+}
+
+struct TaskCard: View {
+    let a: CActive
+    @EnvironmentObject private var courier: CourierModel
+    private var toRest: Bool { a.canPickup == true }
+    private func chip(_ t: String, _ c: Color) -> some View { Text(t).font(.system(size: 11, weight: .heavy)).foregroundStyle(c).padding(.horizontal, 8).padding(.vertical, 3).background(c.opacity(0.12), in: RoundedRectangle(cornerRadius: 8)) }
+    private func pill(_ title: String, _ icon: String, _ action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: 6) { LgIcon(name: icon, color: Cr.orange, size: 18); Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(Cr.orange) }
+                .padding(.horizontal, 12).padding(.vertical, 8).background(Cr.orangeSoft, in: RoundedRectangle(cornerRadius: 12))
+        }.buttonStyle(.plain)
+    }
+    private func stop(_ tag: String, _ c: Color, _ title: String, _ sub: String, current: Bool, done: Bool) -> some View {
+        HStack(alignment: .top, spacing: 12) {
+            Text(done ? "✓" : "").font(.system(size: 11, weight: .bold)).foregroundStyle(.white).frame(width: 18, height: 18).background(done ? Cr.green : (current ? c : Cr.line), in: Circle()).padding(.top, 3)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(tag.uppercased()).font(.system(size: 10, weight: .heavy)).tracking(1).foregroundStyle(current ? c : Cr.muted)
+                Text(title).font(.system(size: 15, weight: .bold)).foregroundStyle(Cr.text)
+                if !sub.isEmpty { Text(sub).font(.system(size: 13)).foregroundStyle(Cr.muted) }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+    private var etaLine: String {
+        if toRest { return a.atRestaurant == true ? "Restoran yonida" : (a.etaMin.map { "~\($0) daq" } ?? "Restoran: …") }
+        return a.nearCustomer == true ? "Mijoz yonida" : (a.etaMin.map { "~\($0) daq" } ?? (courier.routes[a.key]?.durationMin.map { "~\($0) daq" } ?? "Mijoz: …"))
+    }
+    var body: some View {
+        CrCard {
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("#" + (a.orderCode ?? "") + "  " + (a.restaurantName ?? "")).font(.system(size: 16, weight: .heavy)).foregroundStyle(Cr.text).lineLimit(1)
+                    HStack(spacing: 8) {
+                        chip(toRest ? "Restoranga" : "Mijozga", toRest ? Cr.orange : Cr.green)
+                        Text(etaLine).font(.system(size: 15, weight: .heavy)).foregroundStyle(Cr.text)
+                        if let d = a.distanceM { Text("• " + distText(d)).font(.system(size: 13)).foregroundStyle(Cr.muted) }
+                    }
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text(som(a.earning)).font(.system(size: 20, weight: .heavy)).foregroundStyle(Cr.orange)
+                    Text("sizning haq").font(.system(size: 11)).foregroundStyle(Cr.muted)
+                }
+            }
+            MiniMapView(a: a, route: courier.routes[a.key], me: courier.myLoc).padding(.top, 12)
+            HStack(spacing: 8) {
+                let tLat = toRest ? a.restaurantLat : a.lat, tLng = toRest ? a.restaurantLng : a.lng
+                let label = toRest ? (a.restaurantName ?? "Restoran") : ((a.customerName ?? "").isEmpty ? "Mijoz" : a.customerName!)
+                if tLat != nil && tLng != nil {
+                    pill("Navigator", "ic_map") { openNav(tLat, tLng, label) }
+                    pill("Yandex", "ic_map") { openNav(tLat, tLng, label, yandex: true) }
+                }
+                if let p = toRest ? a.restaurantPhone : a.customerPhone, !p.isEmpty { pill("Qo'ng'iroq", "ic_phone") { dial(p) } }
+            }.padding(.top, 10)
+            stop("Restoran", Cr.green, a.restaurantName ?? "Restoran", a.restaurantAddress ?? "", current: toRest, done: !toRest).padding(.top, 14)
+            if a.customerHidden == true {
+                stop("Mijoz", Cr.orange, "Tuman: " + ((a.addressLabel ?? "").isEmpty ? "—" : a.addressLabel!),
+                     "Ism, telefon va aniq manzil «Taomni oldim»dan keyin ochiladi" + (a.legToCustomerMin.map { " • restorandan mijozgacha ~\($0) daq" } ?? ""), current: false, done: false).padding(.top, 10)
+            } else {
+                stop("Mijoz", Cr.orange, (a.customerName ?? "").isEmpty ? "Mijoz" : a.customerName!, [a.addressLabel, a.addressNote].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " • "), current: true, done: false).padding(.top, 10)
+                if let p = a.customerPhone, !p.isEmpty {
+                    Button { dial(p) } label: {
+                        HStack(spacing: 10) {
+                            LgIcon(name: "ic_phone", color: Cr.green, size: 22)
+                            VStack(alignment: .leading, spacing: 1) { Text(p).font(.system(size: 17, weight: .heavy)).foregroundStyle(Cr.text); Text("Bosing — mijozga qo'ng'iroq").font(.system(size: 12)).foregroundStyle(Cr.muted) }
+                            Spacer()
+                        }.padding(12).background(Cr.greenSoft, in: RoundedRectangle(cornerRadius: 14))
+                    }.buttonStyle(.plain).padding(.top, 8)
+                }
+            }
+            ForEach(Array((a.items ?? []).enumerated()), id: \.offset) { _, i in Text("• \(i.quantity ?? 0)× " + (i.name ?? "")).font(.system(size: 14)).foregroundStyle(Cr.text) }.padding(.top, 12)
+            if let n = a.note, !n.isEmpty { Text("Izoh: " + n).font(.system(size: 13)).foregroundStyle(Cr.orangeDark).padding(.top, 4) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(a.isPaid == true ? "To'langan — mijozdan pul olinmaydi" : "Mijozdan olinadi: \(som(a.collectAmount ?? 0))").font(.system(size: 14, weight: .bold)).foregroundStyle(Cr.text)
+                if a.freeDelivery == true { Text("Mijozga yetkazish tekin — haqingizni LokmaGo to'laydi").font(.system(size: 12)).foregroundStyle(Cr.muted) }
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Cr.orangeSoft, in: RoundedRectangle(cornerRadius: 14)).padding(.top, 10)
+            if toRest { CrButton(title: "Taomni oldim", loading: courier.busy) { Task { await courier.pickup(a.key) } }.padding(.top, 12) }
+            else { CrButton(title: "Topshirdim", loading: courier.busy, enabled: a.canDeliver ?? true) { Task { await courier.deliver(a.key) } }.padding(.top, 12) }
+        }
+    }
+}
+
+/// Mini-xarita (MapKit, kalit kerak emas): yo'l chizig'i + restoran + (taom olingach) mijoz + kuryer. Mijoz koordinatasini server oldin bermaydi.
+struct MiniMapView: View {
+    let a: CActive
+    let route: CRoute?
+    let me: CLoc?
+    private func c(_ lat: Double?, _ lng: Double?) -> CLLocationCoordinate2D? { (lat != nil && lng != nil) ? CLLocationCoordinate2D(latitude: lat!, longitude: lng!) : nil }
+    private var rest: CLLocationCoordinate2D? { c(a.restaurantLat, a.restaurantLng) }
+    private var cust: CLLocationCoordinate2D? { a.customerHidden == true ? nil : c(a.lat, a.lng) }
+    private var mine: CLLocationCoordinate2D? { c(me?.lat, me?.lng) }
+    private var line: [CLLocationCoordinate2D] { (route?.points ?? []).filter { $0.count >= 2 }.map { CLLocationCoordinate2D(latitude: $0[0], longitude: $0[1]) } }
+    private var mapKey: String { "\(a.key)-\(a.canPickup == true)-\(line.count)-\(mine != nil)" }
+    var body: some View {
+        Map(initialPosition: .automatic, interactionModes: []) {
+            if line.count >= 2 { MapPolyline(coordinates: line).stroke(Cr.orange, lineWidth: 5) }
+            if let r = rest { Marker("Restoran", systemImage: "fork.knife", coordinate: r).tint(Cr.green) }
+            if let k = cust { Marker("Mijoz", systemImage: "house.fill", coordinate: k).tint(Cr.red) }
+            if let m = mine { Marker("Siz", systemImage: "location.fill", coordinate: m).tint(.blue) }
+        }
+        .id(mapKey)                                                    // yo'l/holat o'zgarsa kamera qayta sig'diriladi
+        .frame(height: 150).clipShape(RoundedRectangle(cornerRadius: 16))
+        .allowsHitTesting(false)                                       // ro'yxat aylantirilganda xarita ushlab olmasin
     }
 }
