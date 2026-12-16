@@ -335,10 +335,11 @@ private fun EarningsTab(ui: CourierUi) {
     var seg by rememberSaveable { mutableStateOf(0) }
     val s = ui.stats
     val p = when (seg) { 0 -> s?.today; 1 -> s?.week; else -> s?.month }
+    val showEarn = LocalShowEarnings.current
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Daromad", color = Cr.Text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold) }
         item { CrSegment(listOf("Bugun", "Hafta", "Oy"), seg) { seg = it } }
-        if (LocalShowEarnings.current) item {
+        if (showEarn) item {
             CrCard(bg = Cr.OrangeSoft, border = false) {
                 Text(listOf("Bugungi daromad", "7 kunlik daromad", "30 kunlik daromad")[seg], color = Cr.Muted, fontSize = 13.sp)
                 Text((p?.deliveryFees ?: 0L).som(), color = Cr.Orange, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
