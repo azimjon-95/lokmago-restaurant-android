@@ -53,6 +53,12 @@ private fun dial(ctx: android.content.Context, phone: String) { if (phone.isNotB
 
 /** false — admin kuryerga yetkazish haqini ko'rsatmaslikni belgilagan: hamma joyda pul summalari yashiriladi. */
 val LocalShowEarnings = androidx.compose.runtime.compositionLocalOf { true }
+/** Admin «mijozdan olinadigan summani ko'rsatish»ni o'chirgan bo'lsa false: naqd summa o'rniga faqat «naqd olinadi» yoziladi. */
+val LocalShowCollect = androidx.compose.runtime.compositionLocalOf { true }
+/** Mijozdan olinadigan JAMI summa (yetkazish puli ajratilmaydi): masalan «120 000 so'm». */
+fun collectLine(paid: Boolean, amount: Long, show: Boolean): String =
+    if (paid) "To'langan — mijozdan pul olinmaydi" else if (show && amount > 0) "Mijozdan olinadi: ${amount.som()}" else "Mijozdan naqd olinadi"
+
 
 /** Yuqori panel: nechta buyurtma, jami daromad, naqd. */
 @Composable
@@ -131,7 +137,7 @@ fun TaskCard(a: CActiveDto, route: CRouteDto?, me: CLoc?, busy: Boolean, onPicku
         if (a.note.isNotBlank()) Text("Izoh: ${a.note}", color = Cr.OrangeDark, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
         Spacer(Modifier.height(10.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Cr.OrangeSoft).padding(12.dp)) {
-            Text(if (a.isPaid) "To'langan — mijozdan pul olinmaydi" else "Mijozdan olinadi: ${a.collectAmount.som()}", color = Cr.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(collectLine(a.isPaid, a.collectAmount, LocalShowCollect.current), color = Cr.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             if (a.freeDelivery && LocalShowEarnings.current) Text("Mijozga yetkazish tekin — haqingizni LokmaGo to'laydi", color = Cr.Muted, fontSize = 12.sp)
         }
         Spacer(Modifier.height(12.dp))

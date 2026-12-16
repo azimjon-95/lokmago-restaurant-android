@@ -24,6 +24,8 @@ data class CourierUi(
     val busy: Boolean = false, val message: String? = null,
     /** Admin kuryerga yetkazish haqini ko'rsatmaslikni belgilagan (kunlik/oylik): ilovada pul summalari yashiriladi. */
     val earningsHidden: Boolean = false,
+    /** Admin mijozdan olinadigan jami summani ko'rsatmaslikni belgilagan. */
+    val collectHidden: Boolean = false,
 ) {
     /** Eski kod uchun: birinchi faol buyurtma. */
     val active: CActiveDto? get() = actives.firstOrNull()
@@ -35,6 +37,7 @@ data class CourierUi(
 class CourierViewModel @Inject constructor(
     @ApplicationContext private val ctx: Context,
     private val api: CourierApi, private val session: SessionStore, private val registrar: CourierDeviceRegistrar,
+    private val alerts: CourierOfferAlerts,
 ) : ViewModel() {
     val ui = MutableStateFlow(CourierUi())
     val me = session.courier
@@ -45,7 +48,7 @@ class CourierViewModel @Inject constructor(
     /** Ish tumanlari + hamyon + tumanlar ro'yxati (bir marta; kirish va o'zgartirishdan keyin). Xato bo'lsa jim — asosiy ish to'xtamaydi. */
     fun loadMe() = viewModelScope.launch {
         if (session.courierToken == null) return@launch
-        runCatching { courierCall { api.me() } }.onSuccess { ui.value = ui.value.copy(workDistricts = it.courier.workDistricts, wallet = it.wallet, earningsHidden = it.earningsHidden) }
+        runCatching { courierCall { api.me() } }.onSuccess { ui.value = ui.value.copy(workDistricts = it.courier.workDistricts, wallet = it.wallet, earningsHidden = it.earningsHidden, collectHidden = it.collectHidden); persistFlags() }
         if (ui.value.districts.isEmpty()) runCatching { courierCall { api.districts() } }.onSuccess { ui.value = ui.value.copy(districts = it.districts) }
     }
     fun saveDistricts(ids: List<String>) = act { val r = courierCall { api.updateMe(CMeReq(ids)) }; ui.value = ui.value.copy(workDistricts = r.workDistricts, message = "Ish tumanlari saqlandi ✓"); load() }
@@ -66,7 +69,11 @@ class CourierViewModel @Inject constructor(
             val offers = if (shift.onShift && board.orders.size < board.maxActive) courierCall { api.offers() } else emptyList()
             ui.value = ui.value.copy(loaded = true, onShift = shift.onShift, shift = shift.shift, actives = board.orders, maxActive = board.maxActive,
                 totalEarningSom = board.totalEarningSom, totalCollectSom = board.totalCollectSom, myLoc = board.location, offers = offers,
-                earningsHidden = board.earningsHidden || (ui.value.earningsHidden && board.orders.isEmpty()))
+                earningsHidden = board.earningsHidden || (ui.value.earningsHidden && board.orders.isEmpty()),
+                collectHidden = board.collectHidden || (ui.value.collectHidden && board.orders.isEmpty()))
+            persistFlags()
+            alerts.sync(offers)                        // signal navbati serverga mos (ilova ochiq bo'lmasa xizmat o'zi so'raydi)
+            session.courierShiftOn = shift.onShift     // telefon o'chib-yonsa ham smena xizmati qaytishi uchun
             refreshRoutes(board.orders)
             // the service follows the SERVER's truth (also after the app was killed / the phone restarted)
             if (shift.onShift) CourierLocationService.start(ctx) else CourierLocationService.stop(ctx)
@@ -100,16 +107,20 @@ class CourierViewModel @Inject constructor(
         ui.value = ui.value.copy(busy = false)
     }
 
-    fun startShift() = act { courierCall { api.startShift() }; CourierLocationService.start(ctx); registrar.ensureRegistered(); load() }
-    fun endShift() = act { courierCall { api.endShift() }; CourierLocationService.stop(ctx); load() }
-    fun accept(id: String) = act { courierCall { api.accept(id) }; routeAt = 0; load() }
+    private fun persistFlags() { session.courierHideEarnings = ui.value.earningsHidden; session.courierHideCollect = ui.value.collectHidden }
+
+    fun startShift() = act { courierCall { api.startShift() }; session.courierShiftOn = true; CourierLocationService.start(ctx); registrar.ensureRegistered(); load() }
+    fun endShift() = act { courierCall { api.endShift() }; session.courierShiftOn = false; alerts.clear(); CourierLocationService.stop(ctx); load() }
+    fun accept(id: String) = act { courierCall { api.accept(id) }; alerts.remove(id); routeAt = 0; load() }
+    /** «Rad etish»: shu telefonda boshqa jiringlamaydi. */
+    fun reject(id: String) = alerts.dismiss(id)
     /** «Taomni oldim» (aynan shu buyurtma) — mijoz ma'lumoti ochiladi; keyingi qadam «Topshirdim». */
     fun pickup(orderId: String) = act { courierCall { api.pickup(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Taom olindi ✓ — mijoz ma'lumoti ochildi"); load() }
     fun deliver(orderId: String) = act { courierCall { api.deliver(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Buyurtma topshirildi ✓"); load(); loadStats() }
     /** «Buyurtmadan voz kechish» — taom olinmagan bo'lsa; buyurtma boshqa kuryerga o'tadi. */
     fun release(orderId: String) = act { courierCall { api.release(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Buyurtma qutiga qaytarildi"); load() }
     fun loadHistory() = viewModelScope.launch { runCatching { courierCall { api.history(50) } }.onSuccess { ui.value = ui.value.copy(history = it) } }
-    fun loadStats() = viewModelScope.launch { runCatching { courierCall { api.stats() } }.onSuccess { ui.value = ui.value.copy(stats = it, earningsHidden = it.earningsHidden) } }
+    fun loadStats() = viewModelScope.launch { runCatching { courierCall { api.stats() } }.onSuccess { ui.value = ui.value.copy(stats = it, earningsHidden = it.earningsHidden, collectHidden = it.collectHidden); persistFlags() } }
     fun clearMessage() { ui.value = ui.value.copy(message = null) }
 
     fun login(login: String, password: String, onDone: (String?) -> Unit) = viewModelScope.launch {
@@ -129,6 +140,7 @@ class CourierViewModel @Inject constructor(
     fun logout() = viewModelScope.launch {
         registrar.unregister()
         CourierLocationService.stop(ctx)
+        alerts.clear()
         session.expireCourier()
         session.setRole(null)                                   // after logout the first screen is the Restoran / Kuryer choice
         ui.value = CourierUi()

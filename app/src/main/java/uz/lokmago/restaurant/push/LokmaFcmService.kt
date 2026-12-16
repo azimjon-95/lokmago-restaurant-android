@@ -24,6 +24,7 @@ class LokmaFcmService : FirebaseMessagingService() {
     @Inject lateinit var session: SessionStore
     @Inject lateinit var courierRegistrar: uz.lokmago.restaurant.courier.CourierDeviceRegistrar
     @Inject lateinit var courierNotifier: uz.lokmago.restaurant.courier.CourierNotifier
+    @Inject lateinit var courierAlerts: uz.lokmago.restaurant.courier.CourierOfferAlerts
 
     /** The token rotated (reinstall, data cleared, Google decided): remember it and tell the server (retries by itself). */
     override fun onNewToken(token: String) {
@@ -40,8 +41,12 @@ class LokmaFcmService : FirebaseMessagingService() {
     private fun handle(m: PushMessage) {
         // Kuryer tomoni: o'z sessiyasi bilan (restoran sessiyasiga bog'liq emas)
         when (m) {
-            is PushMessage.CourierOffer -> { if (session.courierToken != null) courierNotifier.notifyOffer(m.assignmentId, m.title, m.body); return }
-            is PushMessage.CourierOfferClosed -> { courierNotifier.cancel(m.assignmentId); return }
+            is PushMessage.CourierOffer -> {
+                // Baland signal + qo'ng'iroq oynasi (xizmat); tizim xizmatni ishga tushirishga ruxsat bermasa — oddiy bildirishnoma ovozi
+                if (session.courierToken != null && !courierAlerts.onPush(m.assignmentId, m.title, m.body)) courierNotifier.notifyOffer(m.assignmentId, m.title, m.body)
+                return
+            }
+            is PushMessage.CourierOfferClosed -> { courierAlerts.onClosed(m.assignmentId); courierNotifier.cancel(m.assignmentId); return }
             else -> Unit
         }
         if (session.token == null) return                       // logged out: ignore

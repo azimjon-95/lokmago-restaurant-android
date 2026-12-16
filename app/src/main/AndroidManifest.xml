@@ -11,10 +11,13 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <!-- Kuryer: smena ochiq bo'lganda joylashuv har 5 soniyada (foreground xizmat; ACCESS_BACKGROUND_LOCATION KERAK EMAS) -->
+    <!-- Kuryer: smena ochiq bo'lganda joylashuv har 5 soniyada (foreground xizmat). «Doim ruxsat»: telefon qayta yonganda smena xizmati o'zi qaytishi uchun -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
+    <!-- Kuryer: yangi buyurtma telefon qo'ng'irog'iga o'xshash oyna bo'lib boshqa ilova / bloklangan ekran ustida chiqadi -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- One-tap "allow running in background" system dialog (order alerts are the core function: see docs/ANDROID-PUSH.md, Play policy note) -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
@@ -88,6 +91,21 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <service
+            android:name=".courier.CourierAlertService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <activity
+            android:name=".courier.CourierOfferActivity"
+            android:exported="false"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:theme="@style/Theme.LokmaGo" />
 
         <service
             android:name=".courier.CourierLocationService"

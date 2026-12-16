@@ -16,6 +16,8 @@ class BootReceiver : BroadcastReceiver() {
         if (intent.action == Intent.ACTION_BOOT_COMPLETED || intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
             if (session.token != null) OrderWatchdog.schedule(context)            // alarms do not survive a reboot
             if (session.token != null && session.persistentListener.value) OrderListenerService.start(context)
+            // Kuryer: smena ochiq bo'lsa (telefon o'chib-yonsa ham) joylashuv va taklif kuzatuvi o'zi qaytadi — kuryer o'zi yakunlamaguncha
+            if (session.courierToken != null && session.courierShiftOn) uz.lokmago.restaurant.courier.CourierLocationService.start(context)
         }
     }
 }

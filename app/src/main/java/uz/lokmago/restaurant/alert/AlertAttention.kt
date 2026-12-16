@@ -22,6 +22,8 @@ class AlertAttention(private val now: () -> Long) {
     @Volatile private var detailsLeftAt = 0L       // tafsilotdan chiqqan payt
     @Volatile private var lastTouch = 0L
 
+    /** Ilova hozir ekranda (foydalanuvchi ko'rib turibdi) — kuryer taklif oynasini ikkinchi marta ochmaslik uchun. */
+    fun isAppVisible(): Boolean = visible
     fun appVisible(v: Boolean) { if (v == visible) return; visible = v; if (!v) { leftAt = now(); details = false } else lastTouch = now() }
     fun detailsOpen(v: Boolean) { if (v == details) return; details = v; if (!v) detailsLeftAt = now() else lastTouch = now() }
     /** Ekranga har bir tegish: «foydalanuvchi shu yerda» (bo'sh turib qolish hisobi qayta boshlanadi). */

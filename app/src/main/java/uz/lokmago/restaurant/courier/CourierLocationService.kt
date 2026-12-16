@@ -40,6 +40,7 @@ class CourierLocationService : Service() {
     @Inject lateinit var api: CourierApi
     @Inject lateinit var session: SessionStore
     @Inject lateinit var notifier: CourierNotifier
+    @Inject lateinit var alerts: CourierOfferAlerts
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
@@ -59,8 +60,8 @@ class CourierLocationService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         notifier.ensureChannels()
         val open = PendingIntent.getActivity(this, 8, Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-        val n = NotificationCompat.Builder(this, CourierNotifier.CH_SHIFT).setSmallIcon(R.drawable.ic_delivery).setContentTitle("Ish smenasi faol")
-            .setContentText("Joylashuvingiz har 5 soniyada yuboriladi").setOngoing(true).setContentIntent(open).setPriority(NotificationCompat.PRIORITY_LOW).build()
+        val n = NotificationCompat.Builder(this, CourierNotifier.CH_SHIFT).setSmallIcon(R.drawable.ic_delivery).setContentTitle("Siz ishdasiz — buyurtmalar kutilmoqda")
+            .setContentText("Smenani o'zingiz yakunlamaguncha faol. Joylashuv har 5 soniyada yuboriladi").setOngoing(true).setContentIntent(open).setPriority(NotificationCompat.PRIORITY_LOW).build()
         try { ServiceCompat.startForeground(this, CourierNotifier.SHIFT_ID, n, if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0) }
         catch (e: Exception) { stopSelf(); return START_NOT_STICKY }          // masalan: joylashuv ruxsati yo'q
         if (job == null) {
@@ -86,8 +87,30 @@ class CourierLocationService : Service() {
                 catch (e: AppError.Message) { if (e.message?.contains("Ishni boshladim") == true) { stopSelf(); return } }
                 catch (_: AppError) { CourierLiveState.connected.value = false /* offline / server band: keyingi nuqta bilan */ }
             }
+            pollOffers()
             delay(5_000)
         }
+    }
+
+    /** Ilova yopiq bo'lsa ham yangi taklifni o'zimiz topamiz (push kechiksa ham): navbat yangilanadi, signal xizmati o'zi ishga tushadi. */
+    private suspend fun pollOffers() {
+        try {
+            val board = runCatching { courierCall { api.activeAll() } }.getOrNull()
+            val room = board == null || board.orders.size < board.maxActive
+            alerts.sync(if (room) courierCall { api.offers() } else emptyList())
+        } catch (e: AppError.Unauthorized) { stopSelf() }
+        catch (_: AppError) { /* offline / server band: keyingi urinishda */ }
+    }
+
+    /** Ilova «yig'ib tashlansa» (swipe) ham smena to'xtamasin: xizmat 1 soniyadan keyin qayta ishga tushadi. */
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (session.courierToken != null && session.courierShiftOn) {
+            runCatching {
+                val pi = PendingIntent.getForegroundService(this, 11, Intent(this, CourierLocationService::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+                getSystemService(android.app.AlarmManager::class.java).set(android.app.AlarmManager.ELAPSED_REALTIME_WAKEUP, android.os.SystemClock.elapsedRealtime() + 1_000, pi)
+            }
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     /** Yangi nuqta eskisidan yaxshimi (yangiroq yoki aniqroq) — GPS va tarmoq nuqtalari aralashib ketmasin. */

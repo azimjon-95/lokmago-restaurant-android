@@ -227,7 +227,7 @@ struct OfferModalView: View {
                         Text(som(o.deliveryFee ?? 0)).font(.system(size: 24, weight: .heavy)).foregroundStyle(Cr.orange)
                         if o.freeDelivery == true { Text("Mijozga yetkazish tekin (LokmaGo to'laydi)").font(.system(size: 12)).foregroundStyle(Cr.muted) }
                     }
-                    Text(o.isPaid == true ? "To'langan — mijozdan pul olinmaydi" : "Mijozdan olinadi: \(som(o.collectAmount ?? 0))").font(.system(size: 13)).foregroundStyle(Cr.text)
+                    Text(collectLine(o.isPaid, o.collectAmount, paidText: "To'langan — mijozdan pul olinmaydi")).font(.system(size: 13)).foregroundStyle(Cr.text)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(14).background(Cr.orangeSoft, in: RoundedRectangle(cornerRadius: 14))
             }.padding(18).background(Color.white, in: RoundedRectangle(cornerRadius: 24))
             Spacer()
@@ -333,7 +333,7 @@ struct OfferCard: View {
             if let l = o.addressLabel, !l.isEmpty { Text("Yetkazish: \(l)").font(.system(size: 13)).foregroundStyle(Cr.text).padding(.top, 8) }
             if let s = o.itemsSummary, !s.isEmpty { Text(s).font(.system(size: 12)).foregroundStyle(Cr.muted) }
             if courier.showEarnings { Text("Daromad: \(som(o.deliveryFee ?? 0))" + (o.freeDelivery == true ? " • mijozga tekin" : "")).font(.system(size: 15, weight: .heavy)).foregroundStyle(Cr.orange).padding(.top, 8) }
-            Text(o.isPaid == true ? "To'langan" : "Mijozdan olinadi: \(som(o.collectAmount ?? 0))").font(.system(size: 12)).foregroundStyle(Cr.muted)
+            Text(collectLine(o.isPaid, o.collectAmount, paidText: "To'langan")).font(.system(size: 12)).foregroundStyle(Cr.muted)
             CrButton(title: "Qabul qilish", loading: courier.busy) { Task { await courier.accept(o.id) } }.padding(.top, 12)
         }
     }
@@ -577,7 +577,7 @@ struct TaskCard: View {
             ForEach(Array((a.items ?? []).enumerated()), id: \.offset) { _, i in Text("• \(i.quantity ?? 0)× " + (i.name ?? "")).font(.system(size: 14)).foregroundStyle(Cr.text) }.padding(.top, 12)
             if let n = a.note, !n.isEmpty { Text("Izoh: " + n).font(.system(size: 13)).foregroundStyle(Cr.orangeDark).padding(.top, 4) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(a.isPaid == true ? "To'langan — mijozdan pul olinmaydi" : "Mijozdan olinadi: \(som(a.collectAmount ?? 0))").font(.system(size: 14, weight: .bold)).foregroundStyle(Cr.text)
+                Text(collectLine(a.isPaid, a.collectAmount, paidText: "To'langan — mijozdan pul olinmaydi")).font(.system(size: 14, weight: .bold)).foregroundStyle(Cr.text)
                 if a.freeDelivery == true && courier.showEarnings { Text("Mijozga yetkazish tekin — haqingizni LokmaGo to'laydi").font(.system(size: 12)).foregroundStyle(Cr.muted) }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Cr.orangeSoft, in: RoundedRectangle(cornerRadius: 14)).padding(.top, 10)
             if toRest { CrButton(title: "Taomni oldim", loading: courier.busy) { Task { await courier.pickup(a.key) } }.padding(.top, 12) }
@@ -622,4 +622,11 @@ struct MiniMapView: View {
         .frame(height: 150).clipShape(RoundedRectangle(cornerRadius: 16))
         .allowsHitTesting(false)                                       // ro'yxat aylantirilganda xarita ushlab olmasin
     }
+}
+
+/// Mijozdan olinadigan JAMI naqd summa (yetkazish puli ajratilmaydi). Admin summani yashirgan bo'lsa server 0 yuboradi — faqat «naqd olinadi» yoziladi.
+func collectLine(_ paid: Bool?, _ amount: Int64?, paidText: String) -> String {
+    if paid == true { return paidText }
+    if let a = amount, a > 0 { return "Mijozdan olinadi: \(som(a))" }
+    return "Mijozdan naqd olinadi"
 }

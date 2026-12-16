@@ -31,6 +31,11 @@ class CourierNotifier @Inject constructor(@ApplicationContext private val ctx: C
             setSound(sound, attrs); enableVibration(true); vibrationPattern = longArrayOf(0, 400, 200, 400, 200, 700)
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         })
+        // Jiringlashni [CourierAlertService] o'zi o'ynaydi (baland, qayta-qayta); kanal jim — ikki marta ovoz chiqmasin
+        nm.createNotificationChannel(NotificationChannel(CH_RING, "Kelayotgan buyurtma (qo'ng'iroq)", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "Yangi buyurtma kelganda telefon bloklangan bo'lsa ham to'liq ekran oyna"
+            setSound(null, null); enableVibration(false); lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC; setShowBadge(false)
+        })
         nm.createNotificationChannel(NotificationChannel(CH_SHIFT, "Ish smenasi", NotificationManager.IMPORTANCE_LOW).apply {
             description = "Smena ochiq: joylashuvingiz har 5 soniyada yuboriladi"; setSound(null, null); enableVibration(false); setShowBadge(false)
         })
@@ -49,6 +54,20 @@ class CourierNotifier @Inject constructor(@ApplicationContext private val ctx: C
         runCatching { nm.notify(idFor(assignmentId), n) }                                    // bildirishnoma ruxsati yo'q bo'lsa jim
     }
 
+    private fun modal(): PendingIntent = PendingIntent.getActivity(ctx, 9, Intent(ctx, CourierOfferActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
+    /** Jiringlash xizmatining doimiy bildirishnomasi: qo'ng'iroq turi, bloklangan ekranda TO'LIQ EKRAN oyna (yoki banner). Mijoz ma'lumoti YO'Q. */
+    fun ringNotification(head: COfferDto?, count: Int): android.app.Notification {
+        ensureChannels()
+        val title = if (count > 1) "🛵 $count ta yangi buyurtma!" else "🛵 Yangi buyurtma!"
+        val text = head?.let { listOf(it.restaurantName, it.addressLabel).filter { s -> s.isNotBlank() }.joinToString(" → ") }.orEmpty().ifBlank { "Qabul qilish uchun bosing" }
+        return NotificationCompat.Builder(ctx, CH_RING).setSmallIcon(R.drawable.ic_delivery).setContentTitle(title).setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text)).setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC).setColor(0xFFFB8300.toInt()).setOngoing(true).setAutoCancel(false).setOnlyAlertOnce(true)
+            .setContentIntent(modal()).setFullScreenIntent(modal(), true).addAction(0, "✅ Ko'rish va qabul qilish", modal()).build()
+    }
+
     fun notifyTest(title: String, body: String) {
         ensureChannels()
         runCatching { nm.notify(TEST_ID, NotificationCompat.Builder(ctx, CH_OFFERS).setSmallIcon(R.drawable.ic_delivery).setContentTitle(title).setContentText(body).setAutoCancel(true).setContentIntent(open()).build()) }
@@ -57,5 +76,5 @@ class CourierNotifier @Inject constructor(@ApplicationContext private val ctx: C
     fun cancel(assignmentId: String) = nm.cancel(idFor(assignmentId))
     private fun idFor(id: String) = 6000 + (id.hashCode() and 0x0FFF)
 
-    companion object { const val CH_OFFERS = "courier_offers_v1"; const val CH_SHIFT = "courier_shift_v1"; const val SHIFT_ID = 4350; const val TEST_ID = 4351 }
+    companion object { const val CH_OFFERS = "courier_offers_v1"; const val CH_RING = "courier_ring_v1"; const val RING_ID = 4352; const val CH_SHIFT = "courier_shift_v1"; const val SHIFT_ID = 4350; const val TEST_ID = 4351 }
 }

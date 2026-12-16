@@ -33,7 +33,7 @@ import uz.lokmago.restaurant.data.remote.dto.OkDto
     val legToCustomerMin: Int? = null, val legToCustomerM: Int? = null,
 )
 @Serializable data class CLoc(val lat: Double = 0.0, val lng: Double = 0.0)
-@Serializable data class CBoardDto(val orders: List<CActiveDto> = emptyList(), val maxActive: Int = 3, val totalEarningSom: Long = 0, val totalCollectSom: Long = 0, val location: CLoc? = null, val earningsHidden: Boolean = false)
+@Serializable data class CBoardDto(val orders: List<CActiveDto> = emptyList(), val maxActive: Int = 3, val totalEarningSom: Long = 0, val totalCollectSom: Long = 0, val location: CLoc? = null, val earningsHidden: Boolean = false, val collectHidden: Boolean = false)
 @Serializable data class CRouteDto(val ok: Boolean = true, val target: String = "", val points: List<List<Double>> = emptyList(), val distanceKm: Double? = null, val durationMin: Int? = null)
 @Serializable data class CStepReq(val orderId: String)
 @Serializable data class CPickupRes(val ok: Boolean = true, val already: Boolean = false, val active: CActiveDto? = null)
@@ -41,7 +41,7 @@ import uz.lokmago.restaurant.data.remote.dto.OkDto
 @Serializable data class CDistrictsRes(val districts: List<CDistrictDto> = emptyList())
 @Serializable data class CMeCourier(val workDistricts: List<String> = emptyList())
 @Serializable data class CWallet(val balanceSom: Double = 0.0, val openCashSom: Double = 0.0, val debtLimitSom: Double = 0.0, val cashRoomSom: Double = 0.0)
-@Serializable data class CMeRes(val courier: CMeCourier = CMeCourier(), val wallet: CWallet? = null, val earningsHidden: Boolean = false)
+@Serializable data class CMeRes(val courier: CMeCourier = CMeCourier(), val wallet: CWallet? = null, val earningsHidden: Boolean = false, val collectHidden: Boolean = false)
 @Serializable data class CMeReq(val workDistricts: List<String> = emptyList())
 @Serializable data class CAcceptRes(val ok: Boolean = true, val active: CActiveDto? = null)
 @Serializable data class CActiveRes(val active: CActiveDto? = null)
@@ -50,7 +50,7 @@ import uz.lokmago.restaurant.data.remote.dto.OkDto
     val collectAmount: Long = 0, val isPaid: Boolean = false, val assignedAt: String? = null, val deliveredAt: String? = null, val minutes: Int? = null,
 )
 @Serializable data class CPeriod(val deliveries: Int = 0, val deliveryFees: Long = 0, val shifts: Int = 0, val workedMinutes: Int = 0, val distanceKm: Double = 0.0)
-@Serializable data class CStats(val today: CPeriod = CPeriod(), val week: CPeriod = CPeriod(), val month: CPeriod = CPeriod(), val earningsHidden: Boolean = false)
+@Serializable data class CStats(val today: CPeriod = CPeriod(), val week: CPeriod = CPeriod(), val month: CPeriod = CPeriod(), val earningsHidden: Boolean = false, val collectHidden: Boolean = false)
 @Serializable data class CLocationReq(val lat: Double, val lng: Double, val accuracy: Double? = null, val speed: Double? = null, val heading: Double? = null)
 @Serializable data class CDeviceReq(val token: String, val platform: String = "android", val appVersion: String? = null)
 @Serializable data class CDeviceDel(val token: String)

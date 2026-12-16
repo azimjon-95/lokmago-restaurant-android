@@ -58,19 +58,25 @@ fun CourierRoot(vm: CourierViewModel = hiltViewModel()) {
     val skipped: SnapshotStateList<String> = remember { mutableStateListOf() }        // «Rad etish» — faqat shu telefonda ko'rsatmaslik (boshqa kuryerlarga ta'sir qilmaydi)
     LaunchedEffect(tab) { if (tab == 1) vm.loadHistory(); if (tab == 2) { vm.loadStats(); vm.loadHistory() } }
     LaunchedEffect(Unit) { vm.loadStats() }
+    // Kirgandan keyin barcha ruxsatlar ketma-ket so'raladi; «Keyinroq» bosilsa Bosh sahifada ogohlantirish qoladi
+    val ctx = LocalContext.current
+    var missing by remember { mutableIntStateOf(CourierPerms.missing(ctx)) }
+    var gate by rememberSaveable { mutableStateOf(true) }
+    androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { missing = CourierPerms.missing(ctx) }
+    if (gate && missing > 0) { CourierPermissionGate(onClose = { gate = false; missing = CourierPerms.missing(ctx) }); return }
 
     Box(Modifier.fillMaxSize().background(Cr.Surface)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Box(Modifier.weight(1f)) {
-              androidx.compose.runtime.CompositionLocalProvider(LocalShowEarnings provides !ui.earningsHidden) {
-                when (tab) { 0 -> HomeTab(vm, ui, onOpenEarnings = { tab = 2 }); 1 -> OrdersTab(vm, ui); 2 -> EarningsTab(ui); else -> ProfileTab(vm, ui) }
+              androidx.compose.runtime.CompositionLocalProvider(LocalShowEarnings provides !ui.earningsHidden, LocalShowCollect provides !ui.collectHidden) {
+                when (tab) { 0 -> HomeTab(vm, ui, onOpenEarnings = { tab = 2 }, missingPerms = missing, onPerms = { gate = true }); 1 -> OrdersTab(vm, ui); 2 -> EarningsTab(ui); else -> ProfileTab(vm, ui) }
               }
             }
             BottomBar(tab, ui.offers.size + ui.actives.size) { tab = it }
         }
         val offer = ui.offers.firstOrNull { it.id !in skipped }
         if (ui.onShift && ui.hasRoom && offer != null && tab != 3) {
-            OfferModal(offer, ui.busy, onAccept = { vm.accept(offer.id); tab = 1 }, onReject = { skipped += offer.id }, onExpire = { skipped += offer.id })
+            OfferModal(offer, ui.busy, onAccept = { vm.accept(offer.id); tab = 1 }, onReject = { skipped += offer.id; vm.reject(offer.id) }, onExpire = { skipped += offer.id })
         }
     }
 }
@@ -101,12 +107,22 @@ private fun OfferModal(o: COfferDto, busy: Boolean, onAccept: () -> Unit, onReje
         while (value > 0) { kotlinx.coroutines.delay(1000); value -= 1 }
         onExpire()
     }
-    Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
+    Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false)) { OfferPanel(o, busy, left, 0, onAccept, onReject) }
+}
+
+/**
+ * Taklif ekrani (ilova ichidagi oyna ham, ilovadan tashqaridagi qo'ng'iroq oynasi ham shuni ishlatadi).
+ * [left] — qolgan soniya; manfiy bo'lsa hisoblagich ko'rsatilmaydi. [waiting] — navbatda yana nechta taklif bor.
+ */
+@Composable
+internal fun OfferPanel(o: COfferDto, busy: Boolean, left: Int, waiting: Int, onAccept: () -> Unit, onReject: () -> Unit) {
+    run {
         Column(Modifier.fillMaxSize().background(Cr.Dark).statusBarsPadding().navigationBarsPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp))
             Text("Yangi buyurtma!", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+            if (waiting > 0) Text("Yana $waiting ta buyurtma kutmoqda", color = Color(0xFFFFB27A), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(20.dp))
-            Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
+            if (left >= 0) Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
                     val w = 8.dp.toPx()
                     drawArc(Color(0x33FFFFFF), 0f, 360f, false, topLeft = Offset(w / 2, w / 2), size = Size(size.width - w, size.height - w), style = Stroke(w))
@@ -129,7 +145,7 @@ private fun OfferModal(o: COfferDto, busy: Boolean, onAccept: () -> Unit, onReje
                         Text(o.deliveryFee.som(), color = Cr.Orange, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
                         if (o.freeDelivery) Text("Mijozga yetkazish tekin (LokmaGo to'laydi)", color = Cr.Muted, fontSize = 12.sp)
                     }
-                    Text(if (o.isPaid) "To'langan — mijozdan pul olinmaydi" else "Mijozdan olinadi: ${o.collectAmount.som()}", color = Cr.Text, fontSize = 13.sp)
+                    Text(collectLine(o.isPaid, o.collectAmount, LocalShowCollect.current), color = Cr.Text, fontSize = 13.sp)
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -153,7 +169,7 @@ private fun StopRow(color: Color, title: String, address: String, trailing: Stri
 }
 
 @Composable
-private fun HomeTab(vm: CourierViewModel, ui: CourierUi, onOpenEarnings: () -> Unit) {
+private fun HomeTab(vm: CourierViewModel, ui: CourierUi, onOpenEarnings: () -> Unit, missingPerms: Int = 0, onPerms: () -> Unit = {}) {
     val me by vm.me.collectAsStateWithLifecycle()
     val accuracy by CourierLiveState.accuracyM.collectAsStateWithLifecycle()
     val linked by CourierLiveState.connected.collectAsStateWithLifecycle()
@@ -172,6 +188,12 @@ private fun HomeTab(vm: CourierViewModel, ui: CourierUi, onOpenEarnings: () -> U
                     Text("${me?.name ?: "Kuryer"}!", color = Cr.Text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1)
                 }
                 Box(Modifier.size(44.dp).clip(CircleShape).background(Cr.OrangeSoft), contentAlignment = Alignment.Center) { Text(initials(me?.name.orEmpty()), color = Cr.Orange, fontWeight = FontWeight.ExtraBold) }
+            }
+        }
+        if (missingPerms > 0) item {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Cr.OrangeSoft).clickable(onClick = onPerms).padding(14.dp)) {
+                Text("Ruxsatlar to'liq emas ($missingPerms ta)", color = Cr.OrangeDark, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Telefon bloklangan paytda buyurtma baland ovoz bilan kelmasligi mumkin. Bosing — sozlaymiz.", color = Cr.Muted, fontSize = 12.sp)
             }
         }
         ui.message?.let { m -> item { Text(m, color = Cr.OrangeDark, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Cr.OrangeSoft).padding(12.dp)) } }
@@ -245,7 +267,7 @@ private fun OfferCard(o: COfferDto, busy: Boolean, onAccept: () -> Unit) = CrCar
     if (o.itemsSummary.isNotBlank()) Text(o.itemsSummary, color = Cr.Muted, fontSize = 12.sp)
     Spacer(Modifier.height(8.dp))
     if (LocalShowEarnings.current) Text("Daromad: ${o.deliveryFee.som()}" + if (o.freeDelivery) " • mijozga tekin" else "", color = Cr.Orange, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-    Text(if (o.isPaid) "To'langan" else "Mijozdan olinadi: ${o.collectAmount.som()}", color = Cr.Muted, fontSize = 12.sp)
+    Text(if (o.isPaid) "To'langan" else collectLine(false, o.collectAmount, LocalShowCollect.current), color = Cr.Muted, fontSize = 12.sp)
     Spacer(Modifier.height(12.dp))
     CrButton("Qabul qilish", loading = busy, onClick = onAccept)
 }

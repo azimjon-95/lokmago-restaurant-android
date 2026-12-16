@@ -57,7 +57,18 @@ class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
         prefs.edit().putString("c_token", s.token).putString("c_name", s.name).putString("c_login", s.login).putString("c_last_login", s.login).apply()
         _courier.value = s
     }
-    fun expireCourier() { prefs.edit().remove("c_token").remove("c_name").remove("c_login").apply(); _courier.value = null }
+    fun expireCourier() { prefs.edit().remove("c_token").remove("c_name").remove("c_login").remove("c_shift_on").apply(); _courier.value = null }
+    /** Smena ochiq (serverning oxirgi ma'lum holati): telefon o'chib-yonsa yoki ilova yopilsa ham joylashuv xizmati o'zi qaytadi. */
+    var courierShiftOn: Boolean
+        get() = prefs.getBoolean("c_shift_on", false)
+        set(v) { prefs.edit().putBoolean("c_shift_on", v).apply() }
+    /** Admin haq / naqd summani yashirgan (oxirgi ma'lum): ilova ochilmagan paytdagi taklif oynasi ham shunga amal qiladi. */
+    var courierHideEarnings: Boolean
+        get() = prefs.getBoolean("c_hide_earn", false)
+        set(v) { prefs.edit().putBoolean("c_hide_earn", v).apply() }
+    var courierHideCollect: Boolean
+        get() = prefs.getBoolean("c_hide_collect", false)
+        set(v) { prefs.edit().putBoolean("c_hide_collect", v).apply() }
     val lastCourierLogin: String get() = prefs.getString("c_last_login", "") ?: ""
     private fun readCourier(): CourierSession? {
         val t = prefs.getString("c_token", null) ?: return null
