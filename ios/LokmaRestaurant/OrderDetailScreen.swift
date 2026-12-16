@@ -64,6 +64,12 @@ struct OrderDetailScreen: View {
         VStack(alignment: .leading, spacing: Dt.spaceGap) {
             Text(hhmmDate(o.createdAt)).font(.system(size: 13)).foregroundStyle(Dt.textSecondary)
 
+            if o.selfDelivery {
+                SectionCard {
+                    SelfDeliveryLine()
+                    Text("Mijozga yetkazish tekin (bepul yetkazish chegarasidan oshdi). LokmaGo kuryeri kelmaydi — buyurtmani o'zingiz yetkazib bering.").font(.system(size: 13)).foregroundStyle(Dt.textSecondary)
+                }
+            }
             if let c = o.courier {
                 SectionCard {
                     Text("LokmaGo kuryeri").font(.system(size: 12)).foregroundStyle(Dt.textSecondary)

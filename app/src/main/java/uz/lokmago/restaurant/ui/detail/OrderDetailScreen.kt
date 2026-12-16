@@ -145,6 +145,11 @@ fun OrderDetailScreen(onBack: () -> Unit, vm: OrderDetailViewModel = hiltViewMod
                     ui.notice?.let { Text(it, color = Lg.Orange, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lg.Orange.copy(alpha = 0.12f)).padding(12.dp)) }
 
+                    if (o.selfDelivery) SectionCard(bg = Lg.Orange.copy(alpha = 0.12f)) {
+                        SelfDeliveryLine()
+                        Spacer(Modifier.height(6.dp))
+                        Text("Mijozga yetkazish tekin (bepul yetkazish chegarasidan oshdi). LokmaGo kuryeri kelmaydi — buyurtmani o'zingiz yetkazib bering.", color = Lg.TextSecondary, fontSize = 13.sp)
+                    }
                     o.courier?.let { c ->
                         SectionCard {
                             Text("LokmaGo kuryeri", color = Lg.TextSecondary, fontSize = 12.sp)

@@ -67,4 +67,21 @@ class ApiJsonTest {
         val none = ApiJson.decodeFromString<OrderDto>("""{"_id":"x3","status":"ready","lokmaCourier":{"assigned":false}}""").toDomain()
         assertNull(none.courier)
     }
+
+    @Test fun `self delivery order is flagged and a LokmaGo order has no deliver button for the restaurant`() {
+        val self = ApiJson.decodeFromString<OrderDto>("""{"_id":"s1","status":"ready","fulfillment":"delivery","selfDelivery":true}""").toDomain()
+        assertEquals(true, self.selfDelivery)
+        assertEquals(false, self.lokmaDelivers)
+        assertEquals("Yetkazishga berish", self.nextAction()?.label)   // restoran o'zi yetkazadi — tugma bor
+        val lokma = ApiJson.decodeFromString<OrderDto>("""{"_id":"l1","status":"delivering","fulfillment":"delivery","lokmaCourier":{"assigned":true,"name":"Ali"}}""").toDomain()
+        assertEquals(true, lokma.lokmaDelivers)
+        assertNull(lokma.nextAction())                                 // kuryer o'zi "Topshirdim" bosadi
+        val old = ApiJson.decodeFromString<OrderDto>("""{"_id":"o1","status":"ready","fulfillment":"delivery"}""").toDomain()
+        assertEquals(false, old.selfDelivery)                          // eski server maydonni yubormaydi
+    }
+
+    @Test fun `courier earnings hidden flag is read and defaults to shown`() {
+        assertEquals(true, ApiJson.decodeFromString<uz.lokmago.restaurant.courier.CBoardDto>("""{"orders":[],"earningsHidden":true}""").earningsHidden)
+        assertEquals(false, ApiJson.decodeFromString<uz.lokmago.restaurant.courier.CBoardDto>("""{"orders":[]}""").earningsHidden)
+    }
 }

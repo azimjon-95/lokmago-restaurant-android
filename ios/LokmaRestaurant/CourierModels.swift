@@ -29,7 +29,7 @@ struct CActive: Decodable, Identifiable {
 }
 struct CLoc: Decodable { let lat: Double; let lng: Double }
 /// `GET courier-app/active/all`: 1…maxActive ta faol buyurtma + jami daromad/naqd + kuryerning o'rni.
-struct CBoard: Decodable { let orders: [CActive]?; let maxActive: Int?; let totalEarningSom: Int64?; let totalCollectSom: Int64?; let location: CLoc? }
+struct CBoard: Decodable { let orders: [CActive]?; let maxActive: Int?; let totalEarningSom: Int64?; let totalCollectSom: Int64?; let location: CLoc?; let earningsHidden: Bool? }
 /// `GET courier-app/active/:id/route`: keyingi to'xtashgacha yo'l chizig'i; points = [[lat,lng],…].
 struct CRoute: Decodable { let ok: Bool?; let target: String?; let points: [[Double]]?; let distanceKm: Double?; let durationMin: Int? }
 struct CStepReq: Encodable { let orderId: String }
@@ -37,14 +37,14 @@ struct CPickupRes: Decodable { let ok: Bool?; let already: Bool?; let active: CA
 struct CDistrict: Decodable, Identifiable { let id: String; let uz: String?; let group: String? }
 struct CDistrictsRes: Decodable { let districts: [CDistrict]? }
 struct CMeCourier: Decodable { let workDistricts: [String]? }
-struct CMeRes: Decodable { let courier: CMeCourier? }
+struct CMeRes: Decodable { let courier: CMeCourier?; let earningsHidden: Bool? }
 struct CMeUpd: Decodable { let workDistricts: [String]? }
 struct CMeReq: Encodable { let workDistricts: [String] }
 struct CAcceptRes: Decodable { let active: CActive? }
 struct CActiveRes: Decodable { let active: CActive? }
 struct CHistory: Decodable, Identifiable { let id: String; let orderCode: String?; let restaurantName: String?; let addressLabel: String?; let deliveryFee: Int64?; let deliveredAt: String?; let minutes: Int? }
 struct CPeriod: Decodable { let deliveries: Int?; let deliveryFees: Int64?; let shifts: Int?; let workedMinutes: Int?; let distanceKm: Double? }
-struct CStats: Decodable { let today: CPeriod?; let week: CPeriod?; let month: CPeriod? }
+struct CStats: Decodable { let today: CPeriod?; let week: CPeriod?; let month: CPeriod?; let earningsHidden: Bool? }
 struct CSent: Decodable { let sent: Int? }
 struct CLocationReq: Encodable { let lat: Double; let lng: Double; var accuracy: Double? = nil; var speed: Double? = nil; var heading: Double? = nil }
 struct CDeviceReq: Encodable { let token: String; let platform: String; var environment: String? = nil; var appVersion: String? = nil }

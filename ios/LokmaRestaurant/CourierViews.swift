@@ -222,9 +222,11 @@ struct OfferModalView: View {
                 stop(Cr.orange, "Yetkazish", (o.addressLabel ?? "").isEmpty ? "Mijoz manzili qabul qilgandan keyin ko'rinadi" : (o.addressLabel ?? ""), "")
                 if let s = o.itemsSummary, !s.isEmpty { Text(s).font(.system(size: 13)).foregroundStyle(Cr.muted) }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Sizning daromadingiz").font(.system(size: 12)).foregroundStyle(Cr.muted)
-                    Text(som(o.deliveryFee ?? 0)).font(.system(size: 24, weight: .heavy)).foregroundStyle(Cr.orange)
-                    if o.freeDelivery == true { Text("Mijozga yetkazish tekin (LokmaGo to'laydi)").font(.system(size: 12)).foregroundStyle(Cr.muted) }
+                    if courier.showEarnings {
+                        Text("Sizning daromadingiz").font(.system(size: 12)).foregroundStyle(Cr.muted)
+                        Text(som(o.deliveryFee ?? 0)).font(.system(size: 24, weight: .heavy)).foregroundStyle(Cr.orange)
+                        if o.freeDelivery == true { Text("Mijozga yetkazish tekin (LokmaGo to'laydi)").font(.system(size: 12)).foregroundStyle(Cr.muted) }
+                    }
                     Text(o.isPaid == true ? "To'langan — mijozdan pul olinmaydi" : "Mijozdan olinadi: \(som(o.collectAmount ?? 0))").font(.system(size: 13)).foregroundStyle(Cr.text)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(14).background(Cr.orangeSoft, in: RoundedRectangle(cornerRadius: 14))
             }.padding(18).background(Color.white, in: RoundedRectangle(cornerRadius: 24))
@@ -281,8 +283,8 @@ struct HomeTab: View {
                 DistrictsCard()
                 Button(action: openEarnings) {
                     CrCard {
-                        Text("Bugungi daromad").font(.system(size: 13)).foregroundStyle(Cr.muted)
-                        Text(som(courier.stats?.today?.deliveryFees ?? 0)).font(.system(size: 26, weight: .heavy)).foregroundStyle(Cr.text)
+                        Text(courier.showEarnings ? "Bugungi daromad" : "Bugungi ish").font(.system(size: 13)).foregroundStyle(Cr.muted)
+                        Text(courier.showEarnings ? som(courier.stats?.today?.deliveryFees ?? 0) : "\(courier.stats?.today?.deliveries ?? 0) ta yetkazish").font(.system(size: 26, weight: .heavy)).foregroundStyle(Cr.text)
                         Text("\(courier.stats?.today?.deliveries ?? 0) ta yetkazish • \(km(Int((courier.stats?.today?.distanceKm ?? 0) * 1000)))").font(.system(size: 12)).foregroundStyle(Cr.muted)
                     }
                 }.buttonStyle(.plain)
@@ -330,7 +332,7 @@ struct OfferCard: View {
             }
             if let l = o.addressLabel, !l.isEmpty { Text("Yetkazish: \(l)").font(.system(size: 13)).foregroundStyle(Cr.text).padding(.top, 8) }
             if let s = o.itemsSummary, !s.isEmpty { Text(s).font(.system(size: 12)).foregroundStyle(Cr.muted) }
-            Text("Daromad: \(som(o.deliveryFee ?? 0))" + (o.freeDelivery == true ? " • mijozga tekin" : "")).font(.system(size: 15, weight: .heavy)).foregroundStyle(Cr.orange).padding(.top, 8)
+            if courier.showEarnings { Text("Daromad: \(som(o.deliveryFee ?? 0))" + (o.freeDelivery == true ? " • mijozga tekin" : "")).font(.system(size: 15, weight: .heavy)).foregroundStyle(Cr.orange).padding(.top, 8) }
             Text(o.isPaid == true ? "To'langan" : "Mijozdan olinadi: \(som(o.collectAmount ?? 0))").font(.system(size: 12)).foregroundStyle(Cr.muted)
             CrButton(title: "Qabul qilish", loading: courier.busy) { Task { await courier.accept(o.id) } }.padding(.top, 12)
         }
@@ -352,7 +354,7 @@ struct OrdersTab: View {
                     if courier.history.isEmpty { empty("Hali yetkazish yo'q", "Topshirgan buyurtmalaringiz shu yerda ko'rinadi") }
                     ForEach(courier.history) { h in
                         CrCard {
-                            HStack { Text("#" + (h.orderCode ?? "") + " • " + (h.restaurantName ?? "")).font(.system(size: 15, weight: .bold)).foregroundStyle(Cr.text); Spacer(); Text(som(h.deliveryFee ?? 0)).font(.system(size: 14, weight: .heavy)).foregroundStyle(Cr.orange) }
+                            HStack { Text("#" + (h.orderCode ?? "") + " • " + (h.restaurantName ?? "")).font(.system(size: 15, weight: .bold)).foregroundStyle(Cr.text); Spacer(); if courier.showEarnings { Text(som(h.deliveryFee ?? 0)).font(.system(size: 14, weight: .heavy)).foregroundStyle(Cr.orange) } }
                             Text([h.addressLabel, h.minutes.map { "\($0) daq" }, h.deliveredAt.map { String($0.prefix(16)).replacingOccurrences(of: "T", with: " ") }].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " • ")).font(.system(size: 12)).foregroundStyle(Cr.muted)
                         }
                     }
@@ -372,13 +374,15 @@ struct EarningsTab: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Daromad").font(.system(size: 24, weight: .heavy)).foregroundStyle(Cr.text)
                 CrSegment(options: ["Bugun", "Hafta", "Oy"], selected: $seg)
-                CrCard(bg: Cr.orangeSoft, border: false) {
-                    Text(["Bugungi daromad", "7 kunlik daromad", "30 kunlik daromad"][seg]).font(.system(size: 13)).foregroundStyle(Cr.muted)
-                    Text(som(period?.deliveryFees ?? 0)).font(.system(size: 30, weight: .heavy)).foregroundStyle(Cr.orange)
+                if courier.showEarnings {
+                    CrCard(bg: Cr.orangeSoft, border: false) {
+                        Text(["Bugungi daromad", "7 kunlik daromad", "30 kunlik daromad"][seg]).font(.system(size: 13)).foregroundStyle(Cr.muted)
+                        Text(som(period?.deliveryFees ?? 0)).font(.system(size: 30, weight: .heavy)).foregroundStyle(Cr.orange)
+                    }
                 }
                 let n = period?.deliveries ?? 0
                 HStack(spacing: 10) {
-                    tile("Bajarilgan", "\(n) ta"); tile("O'rtacha", n > 0 ? som((period?.deliveryFees ?? 0) / Int64(n)) : "—"); tile("Yo'l", "\(period?.distanceKm ?? 0) km")
+                    tile("Bajarilgan", "\(n) ta"); if courier.showEarnings { tile("O'rtacha", n > 0 ? som((period?.deliveryFees ?? 0) / Int64(n)) : "—") }; tile("Yo'l", "\(period?.distanceKm ?? 0) km")
                 }
                 Text("Ish vaqti: \(minutes(period?.workedMinutes ?? 0)) • \(period?.shifts ?? 0) smena").font(.system(size: 12)).foregroundStyle(Cr.muted)
                 Text("To'lovlar tarixi").font(.system(size: 16, weight: .bold)).foregroundStyle(Cr.text).padding(.top, 4)
@@ -386,7 +390,7 @@ struct EarningsTab: View {
                 ForEach(courier.history.prefix(20)) { h in
                     HStack {
                         VStack(alignment: .leading, spacing: 1) { Text(String((h.deliveredAt ?? "").prefix(16)).replacingOccurrences(of: "T", with: " ")).font(.system(size: 13, weight: .semibold)).foregroundStyle(Cr.text); Text("#" + (h.orderCode ?? "")).font(.system(size: 11)).foregroundStyle(Cr.muted) }
-                        Spacer(); Text(som(h.deliveryFee ?? 0)).font(.system(size: 14, weight: .heavy)).foregroundStyle(Cr.text)
+                        Spacer(); if courier.showEarnings { Text(som(h.deliveryFee ?? 0)).font(.system(size: 14, weight: .heavy)).foregroundStyle(Cr.text) }
                     }.padding(14).background(Color.white, in: RoundedRectangle(cornerRadius: 14)).overlay(RoundedRectangle(cornerRadius: 14).stroke(Cr.line, lineWidth: 1))
                 }
             }.padding(16).padding(.bottom, 12)
@@ -488,9 +492,11 @@ struct BoardSummary: View {
                 if courier.totalCollect > 0 { Text("Mijozlardan olinadi: \(som(courier.totalCollect))").font(.system(size: 12)).foregroundStyle(Color(red: 1, green: 0.7, blue: 0.48)) }
             }
             Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text("Daromadingiz").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.7))
-                Text(som(courier.totalEarning)).font(.system(size: 20, weight: .heavy)).foregroundStyle(Cr.orange)
+            if courier.showEarnings {
+                VStack(alignment: .trailing, spacing: 2) {
+                    Text("Daromadingiz").font(.system(size: 12)).foregroundStyle(Color.white.opacity(0.7))
+                    Text(som(courier.totalEarning)).font(.system(size: 20, weight: .heavy)).foregroundStyle(Cr.orange)
+                }
             }
         }.padding(16).background(Cr.dark, in: RoundedRectangle(cornerRadius: 20))
     }
@@ -498,6 +504,7 @@ struct BoardSummary: View {
 
 struct TaskCard: View {
     let a: CActive
+    @State private var confirmRelease = false
     @EnvironmentObject private var courier: CourierModel
     private var toRest: Bool { a.canPickup == true }
     private func chip(_ t: String, _ c: Color) -> some View { Text(t).font(.system(size: 11, weight: .heavy)).foregroundStyle(c).padding(.horizontal, 8).padding(.vertical, 3).background(c.opacity(0.12), in: RoundedRectangle(cornerRadius: 8)) }
@@ -534,9 +541,11 @@ struct TaskCard: View {
                     }
                 }
                 Spacer()
-                VStack(alignment: .trailing, spacing: 0) {
-                    Text(som(a.earning)).font(.system(size: 20, weight: .heavy)).foregroundStyle(Cr.orange)
-                    Text("sizning haq").font(.system(size: 11)).foregroundStyle(Cr.muted)
+                if courier.showEarnings {
+                    VStack(alignment: .trailing, spacing: 0) {
+                        Text(som(a.earning)).font(.system(size: 20, weight: .heavy)).foregroundStyle(Cr.orange)
+                        Text("sizning haq").font(.system(size: 11)).foregroundStyle(Cr.muted)
+                    }
                 }
             }
             MiniMapView(a: a, route: courier.routes[a.key], me: courier.myLoc).padding(.top, 12)
@@ -569,10 +578,24 @@ struct TaskCard: View {
             if let n = a.note, !n.isEmpty { Text("Izoh: " + n).font(.system(size: 13)).foregroundStyle(Cr.orangeDark).padding(.top, 4) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(a.isPaid == true ? "To'langan — mijozdan pul olinmaydi" : "Mijozdan olinadi: \(som(a.collectAmount ?? 0))").font(.system(size: 14, weight: .bold)).foregroundStyle(Cr.text)
-                if a.freeDelivery == true { Text("Mijozga yetkazish tekin — haqingizni LokmaGo to'laydi").font(.system(size: 12)).foregroundStyle(Cr.muted) }
+                if a.freeDelivery == true && courier.showEarnings { Text("Mijozga yetkazish tekin — haqingizni LokmaGo to'laydi").font(.system(size: 12)).foregroundStyle(Cr.muted) }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Cr.orangeSoft, in: RoundedRectangle(cornerRadius: 14)).padding(.top, 10)
             if toRest { CrButton(title: "Taomni oldim", loading: courier.busy) { Task { await courier.pickup(a.key) } }.padding(.top, 12) }
             else { CrButton(title: "Topshirdim", loading: courier.busy, enabled: a.canDeliver ?? true) { Task { await courier.deliver(a.key) } }.padding(.top, 12) }
+            // Taom olinmagan bo'lsa buyurtmadan voz kechish mumkin — buyurtma boshqa kuryerga o'tadi
+            if toRest && a.pickedUp != true {
+                if confirmRelease {
+                    HStack(spacing: 8) {
+                        Text("Aniq voz kechasizmi?").font(.system(size: 13)).foregroundStyle(Cr.text)
+                        Spacer()
+                        Button("Yo'q") { confirmRelease = false }.font(.system(size: 13, weight: .bold)).foregroundStyle(Cr.muted)
+                        Button("Ha, qaytaraman") { confirmRelease = false; Task { await courier.release(a.key) } }.font(.system(size: 13, weight: .bold)).foregroundStyle(Cr.red)
+                    }.padding(.top, 10)
+                } else {
+                    Button("Buyurtmadan voz kechish") { confirmRelease = true }.font(.system(size: 13, weight: .semibold)).foregroundStyle(Cr.muted)
+                        .frame(maxWidth: .infinity).padding(.top, 10).disabled(courier.busy)
+                }
+            }
         }
     }
 }

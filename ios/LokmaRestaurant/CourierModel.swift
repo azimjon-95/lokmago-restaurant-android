@@ -16,6 +16,9 @@ import CoreLocation
     @Published private(set) var actives: [CActive] = []          // 1…maxActive ta buyurtma bir vaqtda
     @Published private(set) var maxActive = 3
     @Published private(set) var totalEarning: Int64 = 0
+    /// Admin kuryerga yetkazish haqini ko'rsatmaslikni belgilagan (kunlik/oylik): pul summalari yashiriladi.
+    @Published private(set) var earningsHidden = false
+    var showEarnings: Bool { !earningsHidden }
     @Published private(set) var totalCollect: Int64 = 0
     @Published private(set) var myLoc: CLoc?
     @Published private(set) var routes: [String: CRoute] = [:]
@@ -94,6 +97,7 @@ import CoreLocation
             let board = try await loadBoard(s)
             actives = board.orders ?? []; maxActive = max(1, board.maxActive ?? 3); myLoc = board.location
             totalEarning = board.totalEarningSom ?? 0; totalCollect = board.totalCollectSom ?? 0
+            if board.earningsHidden == true { earningsHidden = true } else if !actives.isEmpty { earningsHidden = false }
             offers = (onShift && actives.count < maxActive) ? try await send("courier-app/offers") : []
             await refreshRoutes()
             loaded = true
@@ -127,7 +131,7 @@ import CoreLocation
 
     /// Ish tumanlari + tumanlar ro'yxati (sessiyada bir marta). Xato bo'lsa jim — asosiy ish to'xtamaydi.
     func loadMe() async {
-        if let r: CMeRes = try? await send("courier-app/me") { workDistricts = r.courier?.workDistricts ?? [] }
+        if let r: CMeRes = try? await send("courier-app/me") { workDistricts = r.courier?.workDistricts ?? []; earningsHidden = r.earningsHidden ?? false }
         if districts.isEmpty, let d: CDistrictsRes = try? await send("districts") { districts = d.districts ?? [] }
     }
     func saveDistricts(_ ids: [String]) async {
@@ -145,9 +149,11 @@ import CoreLocation
     func accept(_ id: String) async { await act { let _: CAcceptRes = try await send("courier-app/offers/\(id)/accept", method: "POST"); routeAt = .distantPast; await refresh() } }
     /// «Taomni oldim» (AYNAN shu buyurtma) — mijoz ma'lumoti ochiladi; keyingi qadam «Topshirdim».
     func pickup(_ orderId: String) async { await act { let _: CPickupRes = try await send("courier-app/active/pickup", method: "POST", body: CStepReq(orderId: orderId)); routeAt = .distantPast; message = "Taom olindi ✓ — mijoz ma'lumoti ochildi"; await refresh() } }
+    /// «Buyurtmadan voz kechish» — taom olinmagan bo'lsa; buyurtma umumiy qutiga qaytadi (eski serverda 404 → xabar).
+    func release(_ orderId: String) async { await act { let _: OkResponse = try await send("courier-app/active/release", method: "POST", body: CStepReq(orderId: orderId)); routeAt = .distantPast; message = "Buyurtma qutiga qaytarildi"; await refresh() } }
     func deliver(_ orderId: String) async { await act { let _: OkResponse = try await send("courier-app/active/deliver", method: "POST", body: CStepReq(orderId: orderId)); routeAt = .distantPast; message = "Buyurtma topshirildi ✓"; await refresh(); await loadStats() } }
     func loadHistory() async { if let h: [CHistory] = try? await send("courier-app/history?limit=50") { history = h } }
-    func loadStats() async { if let s: CStats = try? await send("courier-app/stats") { stats = s } }
+    func loadStats() async { if let s: CStats = try? await send("courier-app/stats") { stats = s; earningsHidden = s.earningsHidden ?? false } }
     func testPush() async { await act { let r: CSent = try await send("courier-app/devices/test", method: "POST"); message = (r.sent ?? 0) > 0 ? "Test yuborildi: bildirishnoma kelishi kerak" : "Telefon serverda ro'yxatda emas — ilovani qayta oching" } }
 
     // ---- joylashuv: har 5 s ----

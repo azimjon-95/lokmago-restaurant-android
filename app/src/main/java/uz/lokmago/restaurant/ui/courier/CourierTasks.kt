@@ -10,6 +10,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +51,9 @@ private fun openNav(ctx: android.content.Context, lat: Double?, lng: Double?, la
 }
 private fun dial(ctx: android.content.Context, phone: String) { if (phone.isNotBlank()) runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
 
+/** false — admin kuryerga yetkazish haqini ko'rsatmaslikni belgilagan: hamma joyda pul summalari yashiriladi. */
+val LocalShowEarnings = androidx.compose.runtime.compositionLocalOf { true }
+
 /** Yuqori panel: nechta buyurtma, jami daromad, naqd. */
 @Composable
 fun BoardSummary(count: Int, max: Int, earning: Long, collect: Long) {
@@ -56,7 +63,7 @@ fun BoardSummary(count: Int, max: Int, earning: Long, collect: Long) {
             Text("$count / $max buyurtma", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
             if (collect > 0) Text("Mijozlardan olinadi: ${collect.som()}", color = Color(0xFFFFB27A), fontSize = 12.sp)
         }
-        Column(horizontalAlignment = Alignment.End) {
+        if (LocalShowEarnings.current) Column(horizontalAlignment = Alignment.End) {
             Text("Daromadingiz", color = Color(0xFFB8BDC6), fontSize = 12.sp)
             Text(earning.som(), color = Cr.Orange, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
         }
@@ -64,7 +71,7 @@ fun BoardSummary(count: Int, max: Int, earning: Long, collect: Long) {
 }
 
 @Composable
-fun TaskCard(a: CActiveDto, route: CRouteDto?, me: CLoc?, busy: Boolean, onPickup: () -> Unit, onDeliver: () -> Unit) {
+fun TaskCard(a: CActiveDto, route: CRouteDto?, me: CLoc?, busy: Boolean, onPickup: () -> Unit, onDeliver: () -> Unit, onRelease: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     val toRest = a.canPickup
     val earning = if (a.earningSom > 0) a.earningSom else a.deliveryFee
@@ -81,7 +88,7 @@ fun TaskCard(a: CActiveDto, route: CRouteDto?, me: CLoc?, busy: Boolean, onPicku
                     (a.distanceM ?: route?.distanceKm?.let { (it * 1000).toInt() })?.let { Text("  •  ${distText(it)}", color = Cr.Muted, fontSize = 13.sp) }
                 }
             }
-            Column(horizontalAlignment = Alignment.End) {
+            if (LocalShowEarnings.current) Column(horizontalAlignment = Alignment.End) {
                 Text(earning.som(), color = Cr.Orange, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                 Text("sizning haq", color = Cr.Muted, fontSize = 11.sp)
             }
@@ -125,11 +132,23 @@ fun TaskCard(a: CActiveDto, route: CRouteDto?, me: CLoc?, busy: Boolean, onPicku
         Spacer(Modifier.height(10.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Cr.OrangeSoft).padding(12.dp)) {
             Text(if (a.isPaid) "To'langan — mijozdan pul olinmaydi" else "Mijozdan olinadi: ${a.collectAmount.som()}", color = Cr.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            if (a.freeDelivery) Text("Mijozga yetkazish tekin — haqingizni LokmaGo to'laydi", color = Cr.Muted, fontSize = 12.sp)
+            if (a.freeDelivery && LocalShowEarnings.current) Text("Mijozga yetkazish tekin — haqingizni LokmaGo to'laydi", color = Cr.Muted, fontSize = 12.sp)
         }
         Spacer(Modifier.height(12.dp))
         if (toRest) CrButton("Taomni oldim", loading = busy, onClick = onPickup)
         else CrButton("Topshirdim", loading = busy, enabled = a.canDeliver, onClick = onDeliver)
+        // Taom hali olinmagan bo'lsa buyurtmadan voz kechish mumkin (masalan, mashina buzildi) — buyurtma boshqa kuryerga o'tadi
+        if (toRest && !a.pickedUp && onRelease != null) {
+            var confirm by remember(a.id) { mutableStateOf(false) }
+            Spacer(Modifier.height(8.dp))
+            if (!confirm) Text("Buyurtmadan voz kechish", color = Cr.Muted, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.fillMaxWidth().clickable(enabled = !busy) { confirm = true }.padding(10.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+            else Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Aniq voz kechasizmi?", color = Cr.Text, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                Text("Yo'q", color = Cr.Muted, fontWeight = FontWeight.Bold, modifier = Modifier.clickable { confirm = false }.padding(10.dp))
+                Text("Ha, qaytaraman", color = Cr.Red, fontWeight = FontWeight.Bold, modifier = Modifier.clickable(enabled = !busy) { confirm = false; onRelease() }.padding(10.dp))
+            }
+        }
     }
 }
 

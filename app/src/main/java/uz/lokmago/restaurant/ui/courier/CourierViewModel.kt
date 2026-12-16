@@ -22,6 +22,8 @@ data class CourierUi(
     val history: List<CHistoryDto> = emptyList(), val stats: CStats? = null,
     val districts: List<CDistrictDto> = emptyList(), val workDistricts: List<String> = emptyList(), val wallet: CWallet? = null,
     val busy: Boolean = false, val message: String? = null,
+    /** Admin kuryerga yetkazish haqini ko'rsatmaslikni belgilagan (kunlik/oylik): ilovada pul summalari yashiriladi. */
+    val earningsHidden: Boolean = false,
 ) {
     /** Eski kod uchun: birinchi faol buyurtma. */
     val active: CActiveDto? get() = actives.firstOrNull()
@@ -43,7 +45,7 @@ class CourierViewModel @Inject constructor(
     /** Ish tumanlari + hamyon + tumanlar ro'yxati (bir marta; kirish va o'zgartirishdan keyin). Xato bo'lsa jim — asosiy ish to'xtamaydi. */
     fun loadMe() = viewModelScope.launch {
         if (session.courierToken == null) return@launch
-        runCatching { courierCall { api.me() } }.onSuccess { ui.value = ui.value.copy(workDistricts = it.courier.workDistricts, wallet = it.wallet) }
+        runCatching { courierCall { api.me() } }.onSuccess { ui.value = ui.value.copy(workDistricts = it.courier.workDistricts, wallet = it.wallet, earningsHidden = it.earningsHidden) }
         if (ui.value.districts.isEmpty()) runCatching { courierCall { api.districts() } }.onSuccess { ui.value = ui.value.copy(districts = it.districts) }
     }
     fun saveDistricts(ids: List<String>) = act { val r = courierCall { api.updateMe(CMeReq(ids)) }; ui.value = ui.value.copy(workDistricts = r.workDistricts, message = "Ish tumanlari saqlandi ✓"); load() }
@@ -63,7 +65,8 @@ class CourierViewModel @Inject constructor(
             // Yangi taklif — joy bor ekan (1…3 ta buyurtma bir vaqtda). Eski server bitta chegara qo'yadi: offers() o'zi bo'sh qaytaradi.
             val offers = if (shift.onShift && board.orders.size < board.maxActive) courierCall { api.offers() } else emptyList()
             ui.value = ui.value.copy(loaded = true, onShift = shift.onShift, shift = shift.shift, actives = board.orders, maxActive = board.maxActive,
-                totalEarningSom = board.totalEarningSom, totalCollectSom = board.totalCollectSom, myLoc = board.location, offers = offers)
+                totalEarningSom = board.totalEarningSom, totalCollectSom = board.totalCollectSom, myLoc = board.location, offers = offers,
+                earningsHidden = board.earningsHidden || (ui.value.earningsHidden && board.orders.isEmpty()))
             refreshRoutes(board.orders)
             // the service follows the SERVER's truth (also after the app was killed / the phone restarted)
             if (shift.onShift) CourierLocationService.start(ctx) else CourierLocationService.stop(ctx)
@@ -103,8 +106,10 @@ class CourierViewModel @Inject constructor(
     /** «Taomni oldim» (aynan shu buyurtma) — mijoz ma'lumoti ochiladi; keyingi qadam «Topshirdim». */
     fun pickup(orderId: String) = act { courierCall { api.pickup(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Taom olindi ✓ — mijoz ma'lumoti ochildi"); load() }
     fun deliver(orderId: String) = act { courierCall { api.deliver(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Buyurtma topshirildi ✓"); load(); loadStats() }
+    /** «Buyurtmadan voz kechish» — taom olinmagan bo'lsa; buyurtma boshqa kuryerga o'tadi. */
+    fun release(orderId: String) = act { courierCall { api.release(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Buyurtma qutiga qaytarildi"); load() }
     fun loadHistory() = viewModelScope.launch { runCatching { courierCall { api.history(50) } }.onSuccess { ui.value = ui.value.copy(history = it) } }
-    fun loadStats() = viewModelScope.launch { runCatching { courierCall { api.stats() } }.onSuccess { ui.value = ui.value.copy(stats = it) } }
+    fun loadStats() = viewModelScope.launch { runCatching { courierCall { api.stats() } }.onSuccess { ui.value = ui.value.copy(stats = it, earningsHidden = it.earningsHidden) } }
     fun clearMessage() { ui.value = ui.value.copy(message = null) }
 
     fun login(login: String, password: String, onDone: (String?) -> Unit) = viewModelScope.launch {

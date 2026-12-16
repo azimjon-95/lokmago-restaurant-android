@@ -78,6 +78,16 @@ struct CourierEtaLine: View {
     }
 }
 
+/// Bepul yetkazish chegarasidan oshgan buyurtma: LokmaGo kuryeri kelmaydi — restoran o'zi yetkazadi.
+struct SelfDeliveryLine: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            LgIcon(name: "ic_delivery", color: Dt.orange, size: 14)
+            Text("O'zingiz yetkazib bering").font(.system(size: Dt.fontMeta, weight: .bold)).foregroundStyle(Dt.orange)
+        }.padding(.horizontal, 8).padding(.vertical, 4).background(Dt.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
 struct OrderRow: View {
     let order: RestaurantOrder
     var highlight = false
@@ -106,6 +116,7 @@ struct OrderRow: View {
                     }
                 }
                 if let c = order.courier { CourierEtaLine(c: c) }
+                if order.selfDelivery { SelfDeliveryLine() }
             }
             .padding(.horizontal, Dt.spaceCardPad).padding(.vertical, 12)
             if !compact { LgIcon(name: "ic_chevron_right", color: Dt.blue.opacity(0.45), size: 16).padding(.trailing, 10) }

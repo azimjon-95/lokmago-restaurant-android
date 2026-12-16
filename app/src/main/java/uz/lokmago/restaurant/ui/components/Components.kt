@@ -135,8 +135,18 @@ fun OrderCard(order: Order, modifier: Modifier = Modifier, highlight: Boolean = 
                 Text(order.payment.label, color = Lg.TextSecondary, fontSize = Dt.fontMeta)
             }
             order.courier?.let { CourierEtaLine(it) }
+            if (order.selfDelivery) SelfDeliveryLine()
         }
         if (!compact) Box(Modifier.fillMaxHeight().padding(end = 8.dp), contentAlignment = Alignment.CenterEnd) { LgIcon(R.drawable.ic_chevron_right, Lg.Blue.copy(alpha = 0.45f), 16.dp) }
+    }
+}
+
+/** Bepul yetkazish chegarasidan oshgan buyurtma: LokmaGo kuryeri kelmaydi — restoran o'zi yetkazadi. */
+@Composable
+fun SelfDeliveryLine(modifier: Modifier = Modifier) {
+    Row(modifier.clip(RoundedCornerShape(8.dp)).background(Lg.Orange.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LgIcon(R.drawable.ic_delivery, Lg.Orange, 14.dp)
+        Text("O'zingiz yetkazib bering", color = Lg.Orange, fontSize = Dt.fontMeta, fontWeight = FontWeight.Bold)
     }
 }
 

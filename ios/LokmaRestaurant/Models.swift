@@ -66,10 +66,14 @@ struct RestaurantOrder: Decodable, Identifiable {
     let rating: Int?; let comment: String?; let ratedAt: Int64?
     /// LokmaGo kuryeri (panelOrderView.lokmaCourierView): kim va restoranga necha daqiqada yetib keladi (jonli). Restoran o'z kuryerida nil.
     let courier: CourierInfo?
+    /// LokmaGo kuryeri yetkazadi (biriktirilgan yoki qutida): «Yo'lda»/«Yetkazildi» ni kuryer belgilaydi — restoranda bu tugmalar yo'q.
+    let lokmaDelivers: Bool
+    /// Bepul yetkazish chegarasidan oshdi: LokmaGo kuryeri kelmaydi — restoranning o'zi yetkazadi (server: selfDelivery).
+    let selfDelivery: Bool
 
     enum CodingKeys: String, CodingKey {
         case id = "_id", dailyNumber, status, createdAt, fulfillment, paymentMethod, subtotal, deliveryFee, total
-        case customer, phone, address, addressLat, addressLng, items, rating, comment, ratedAt, lokmaCourier
+        case customer, phone, address, addressLat, addressLng, items, rating, comment, ratedAt, lokmaCourier, selfDelivery
     }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -95,7 +99,10 @@ struct RestaurantOrder: Decodable, Identifiable {
         items = (try? c.decode([OrderItem].self, forKey: .items)) ?? []
         itemsCount = items.reduce(0) { $0 + max($1.quantity, 0) }
         rating = (try? c.decodeIfPresent(Int.self, forKey: .rating)) ?? nil
-        courier = ((try? c.decodeIfPresent(CourierInfo.self, forKey: .lokmaCourier)) ?? nil).flatMap { $0.assigned == true ? $0 : nil }
+        let lc = (try? c.decodeIfPresent(CourierInfo.self, forKey: .lokmaCourier)) ?? nil
+        courier = lc.flatMap { $0.assigned == true ? $0 : nil }
+        lokmaDelivers = lc != nil
+        selfDelivery = ((try? c.decodeIfPresent(Bool.self, forKey: .selfDelivery)) ?? nil) ?? false
         comment = ((try? c.decodeIfPresent(String.self, forKey: .comment)) ?? nil).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         let ratedIso = ((try? c.decodeIfPresent(String.self, forKey: .ratedAt)) ?? nil) ?? ""
         ratedAt = ratedIso.isEmpty ? nil : ISO8601DateFormatter().date(from: ratedIso).map { Int64($0.timeIntervalSince1970 * 1000) } ?? f.date(from: ratedIso).map { Int64($0.timeIntervalSince1970 * 1000) }
@@ -112,6 +119,8 @@ struct RestaurantOrder: Decodable, Identifiable {
          "cancelled":"Bekor qilingan"][status.lowercased()] ?? status
     }
     var nextAction: (status: String, title: String)? {
+        // LokmaGo kuryeri yetkazadi: «Yo'lda» va «Yetkazildi» ni kuryer o'zi belgilaydi (server restoranni rad etadi)
+        if lokmaDelivers && fulfillment == "delivery" && ["ready", "delivering"].contains(status.lowercased()) { return nil }
         switch status.lowercased() {
         case "pending": ("accepted", "Qabul qilish")
         case "accepted": ("preparing", "Tayyorlashni boshlash")

@@ -65,9 +65,14 @@ data class Order(
     val items: List<OrderItem> = emptyList(),
     /** LokmaGo kuryeri biriktirilgan bo'lsa: kim va restoranga necha daqiqada yetib keladi (jonli). */
     val courier: CourierInfo? = null,
+    /** LokmaGo kuryeri yetkazadi (biriktirilgan yoki qutida): «Yo'lda»/«Yetkazildi» ni kuryer o'zi belgilaydi — restoranda bu tugmalar yo'q. */
+    val lokmaDelivers: Boolean = false,
+    /** Bepul yetkazish chegarasidan oshdi: buyurtmani restoranning o'zi yetkazadi (LokmaGo kuryeri kelmaydi). */
+    val selfDelivery: Boolean = false,
 ) {
     /** Next action the restaurant can take, or null when nothing is left to do. */
-    fun nextAction(): NextAction? = when (status) {
+    fun nextAction(): NextAction? = if (lokmaDelivers && fulfillment == Fulfillment.DELIVERY &&
+        (status == OrderStatus.READY || status == OrderStatus.DELIVERING)) null else when (status) {
         OrderStatus.NEW -> NextAction(OrderStatus.ACCEPTED, "Qabul qilish")
         OrderStatus.ACCEPTED -> NextAction(OrderStatus.PREPARING, "Tayyorlashni boshlash")
         OrderStatus.PREPARING -> NextAction(OrderStatus.READY, "Tayyor deb belgilash")

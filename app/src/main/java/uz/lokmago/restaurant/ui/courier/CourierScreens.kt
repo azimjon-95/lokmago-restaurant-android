@@ -62,7 +62,9 @@ fun CourierRoot(vm: CourierViewModel = hiltViewModel()) {
     Box(Modifier.fillMaxSize().background(Cr.Surface)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Box(Modifier.weight(1f)) {
+              androidx.compose.runtime.CompositionLocalProvider(LocalShowEarnings provides !ui.earningsHidden) {
                 when (tab) { 0 -> HomeTab(vm, ui, onOpenEarnings = { tab = 2 }); 1 -> OrdersTab(vm, ui); 2 -> EarningsTab(ui); else -> ProfileTab(vm, ui) }
+              }
             }
             BottomBar(tab, ui.offers.size + ui.actives.size) { tab = it }
         }
@@ -122,9 +124,11 @@ private fun OfferModal(o: COfferDto, busy: Boolean, onAccept: () -> Unit, onReje
                 if (o.itemsSummary.isNotBlank()) { Spacer(Modifier.height(10.dp)); Text(o.itemsSummary, color = Cr.Muted, fontSize = 13.sp) }
                 Spacer(Modifier.height(14.dp))
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Cr.OrangeSoft).padding(14.dp)) {
-                    Text("Sizning daromadingiz", color = Cr.Muted, fontSize = 12.sp)
-                    Text(o.deliveryFee.som(), color = Cr.Orange, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-                    if (o.freeDelivery) Text("Mijozga yetkazish tekin (LokmaGo to'laydi)", color = Cr.Muted, fontSize = 12.sp)
+                    if (LocalShowEarnings.current) {
+                        Text("Sizning daromadingiz", color = Cr.Muted, fontSize = 12.sp)
+                        Text(o.deliveryFee.som(), color = Cr.Orange, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+                        if (o.freeDelivery) Text("Mijozga yetkazish tekin (LokmaGo to'laydi)", color = Cr.Muted, fontSize = 12.sp)
+                    }
                     Text(if (o.isPaid) "To'langan — mijozdan pul olinmaydi" else "Mijozdan olinadi: ${o.collectAmount.som()}", color = Cr.Text, fontSize = 13.sp)
                 }
             }
@@ -190,8 +194,9 @@ private fun HomeTab(vm: CourierViewModel, ui: CourierUi, onOpenEarnings: () -> U
         if (ui.districts.isNotEmpty()) item { DistrictsCard(ui.districts, ui.workDistricts, ui.busy, onSave = vm::saveDistricts) }
         item {
             CrCard(Modifier.clickable(onClick = onOpenEarnings)) {
-                Text("Bugungi daromad", color = Cr.Muted, fontSize = 13.sp)
-                Text((ui.stats?.today?.deliveryFees ?: 0L).som(), color = Cr.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                Text(if (LocalShowEarnings.current) "Bugungi daromad" else "Bugungi ish", color = Cr.Muted, fontSize = 13.sp)
+                if (LocalShowEarnings.current) Text((ui.stats?.today?.deliveryFees ?: 0L).som(), color = Cr.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                else Text("${ui.stats?.today?.deliveries ?: 0} ta yetkazish", color = Cr.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
                 Text("${ui.stats?.today?.deliveries ?: 0} ta yetkazish • ${km(((ui.stats?.today?.distanceKm ?: 0.0) * 1000).toInt())}", color = Cr.Muted, fontSize = 12.sp)
             }
         }
@@ -214,7 +219,7 @@ private fun HomeTab(vm: CourierViewModel, ui: CourierUi, onOpenEarnings: () -> U
         }
         if (ui.actives.isNotEmpty()) {
             item { BoardSummary(ui.actives.size, ui.maxActive, ui.totalEarningSom, ui.totalCollectSom) }
-            items(ui.actives, key = { orderKey(it) }) { a -> TaskCard(a, ui.routes[a.id], ui.myLoc, ui.busy, onPickup = { vm.pickup(orderKey(a)) }, onDeliver = { vm.deliver(orderKey(a)) }) }
+            items(ui.actives, key = { orderKey(it) }) { a -> TaskCard(a, ui.routes[a.id], ui.myLoc, ui.busy, onPickup = { vm.pickup(orderKey(a)) }, onDeliver = { vm.deliver(orderKey(a)) }, onRelease = { vm.release(orderKey(a)) }) }
         }
         if (ui.onShift && ui.hasRoom) {
             item { Text(if (ui.actives.isEmpty()) "Yaqin atrofdagi buyurtmalar" else "Yana buyurtma olish mumkin (${ui.maxActive - ui.actives.size} ta joy)", color = Cr.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
@@ -239,7 +244,7 @@ private fun OfferCard(o: COfferDto, busy: Boolean, onAccept: () -> Unit) = CrCar
     if (o.addressLabel.isNotBlank()) Text("Yetkazish: ${o.addressLabel}", color = Cr.Text, fontSize = 13.sp)
     if (o.itemsSummary.isNotBlank()) Text(o.itemsSummary, color = Cr.Muted, fontSize = 12.sp)
     Spacer(Modifier.height(8.dp))
-    Text("Daromad: ${o.deliveryFee.som()}" + if (o.freeDelivery) " • mijozga tekin" else "", color = Cr.Orange, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+    if (LocalShowEarnings.current) Text("Daromad: ${o.deliveryFee.som()}" + if (o.freeDelivery) " • mijozga tekin" else "", color = Cr.Orange, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
     Text(if (o.isPaid) "To'langan" else "Mijozdan olinadi: ${o.collectAmount.som()}", color = Cr.Muted, fontSize = 12.sp)
     Spacer(Modifier.height(12.dp))
     CrButton("Qabul qilish", loading = busy, onClick = onAccept)
@@ -290,12 +295,12 @@ private fun OrdersTab(vm: CourierViewModel, ui: CourierUi) {
         item { CrSegment(listOf("Faol (${ui.actives.size})", "Tarix"), seg) { seg = it } }
         if (seg == 0) {
             if (ui.actives.isEmpty()) item { Empty("Faol buyurtma yo'q", "Qabul qilgan buyurtmangiz shu yerda ko'rinadi") }
-            items(ui.actives, key = { orderKey(it) }) { a -> TaskCard(a, ui.routes[a.id], ui.myLoc, ui.busy, onPickup = { vm.pickup(orderKey(a)) }, onDeliver = { vm.deliver(orderKey(a)) }) }
+            items(ui.actives, key = { orderKey(it) }) { a -> TaskCard(a, ui.routes[a.id], ui.myLoc, ui.busy, onPickup = { vm.pickup(orderKey(a)) }, onDeliver = { vm.deliver(orderKey(a)) }, onRelease = { vm.release(orderKey(a)) }) }
         } else {
             if (ui.history.isEmpty()) item { Empty("Hali yetkazish yo'q", "Topshirgan buyurtmalaringiz shu yerda ko'rinadi") }
             items(ui.history, key = { it.id }) { h ->
                 CrCard {
-                    Row { Text("#${h.orderCode} • ${h.restaurantName}", color = Cr.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f)); Text(h.deliveryFee.som(), color = Cr.Orange, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp) }
+                    Row { Text("#${h.orderCode} • ${h.restaurantName}", color = Cr.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f)); if (LocalShowEarnings.current) Text(h.deliveryFee.som(), color = Cr.Orange, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp) }
                     Text(listOf(h.addressLabel, h.minutes?.let { "$it daq" }, h.deliveredAt?.take(16)?.replace('T', ' ')).filterNotNull().filter { it.isNotBlank() }.joinToString(" • "), color = Cr.Muted, fontSize = 12.sp)
                 }
             }
@@ -311,7 +316,7 @@ private fun EarningsTab(ui: CourierUi) {
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { Text("Daromad", color = Cr.Text, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold) }
         item { CrSegment(listOf("Bugun", "Hafta", "Oy"), seg) { seg = it } }
-        item {
+        if (LocalShowEarnings.current) item {
             CrCard(bg = Cr.OrangeSoft, border = false) {
                 Text(listOf("Bugungi daromad", "7 kunlik daromad", "30 kunlik daromad")[seg], color = Cr.Muted, fontSize = 13.sp)
                 Text((p?.deliveryFees ?: 0L).som(), color = Cr.Orange, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
@@ -320,7 +325,7 @@ private fun EarningsTab(ui: CourierUi) {
         item {
             val n = p?.deliveries ?: 0
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Tile("Bajarilgan", "$n ta", Modifier.weight(1f)); Tile("O'rtacha", if (n > 0) ((p?.deliveryFees ?: 0L) / n).som() else "—", Modifier.weight(1f)); Tile("Yo'l", "${p?.distanceKm ?: 0.0} km", Modifier.weight(1f))
+                Tile("Bajarilgan", "$n ta", Modifier.weight(1f)); if (LocalShowEarnings.current) Tile("O'rtacha", if (n > 0) ((p?.deliveryFees ?: 0L) / n).som() else "—", Modifier.weight(1f)); Tile("Yo'l", "${p?.distanceKm ?: 0.0} km", Modifier.weight(1f))
             }
             Text("Ish vaqti: ${minutes(p?.workedMinutes ?: 0)} • ${p?.shifts ?: 0} smena", color = Cr.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
         }
@@ -329,7 +334,7 @@ private fun EarningsTab(ui: CourierUi) {
         items(ui.history.take(20), key = { "p-" + it.id }) { h ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, Cr.Line, RoundedCornerShape(14.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(h.deliveredAt?.take(16)?.replace('T', ' ').orEmpty(), color = Cr.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text("#${h.orderCode}", color = Cr.Muted, fontSize = 11.sp) }
-                Text(h.deliveryFee.som(), color = Cr.Text, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                if (LocalShowEarnings.current) Text(h.deliveryFee.som(), color = Cr.Text, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
             }
         }
     }
