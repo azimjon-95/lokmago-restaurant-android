@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Google Play uchun IMZOLANGAN .aab — bitta buyruq (macOS / Linux):
+# Google Play uchun IMZOLANGAN .aab + telefonga o'rnatiladigan .apk — BITTA buyruq, bir xil kalit va versiya (macOS / Linux):
 #   scripts/build-aab.sh                       # versiya kodi avtomatik (YYMMDDHH: har doim oldingisidan katta)
 #   VERSION_NAME=1.2.0 scripts/build-aab.sh    # ko'rinadigan versiya
 #   KEYSTORE_PATH=~/.lokmago-signing/new-release-key/lokmago-release.jks scripts/build-aab.sh
@@ -63,7 +63,10 @@ export API_URL="${API_URL:-https://$PROD_API_HOST}" SOCKET_URL="${SOCKET_URL:-ht
 export API_PATH_PREFIX="${API_PATH_PREFIX:-api/}" SOCKET_PATH="${SOCKET_PATH:-/socket.io/}"
 
 say "Yig'ilmoqda: LGO Business $VN (kod $VC) -> $API_URL"
-./gradlew --no-daemon :app:bundleRelease
+# AAB (Play) va APK (to'g'ridan-to'g'ri o'rnatish) — BITTA yig'ishda: bir xil kod, kalit, versiya va server
+./gradlew --no-daemon :app:bundleRelease :app:assembleRelease
+APK="app/build/outputs/apk/release/app-release.apk"
+[ -f "$APK" ] || die "APK topilmadi: $APK (imzolanmagan bo'lsa nomi app-release-unsigned.apk bo'ladi)"
 
 AAB="app/build/outputs/bundle/release/app-release.aab"
 [ -f "$AAB" ] || die "AAB topilmadi: $AAB"
@@ -84,12 +87,27 @@ T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 unzip -q "$AAB" 'base/dex/*' -d "$T"
 grep -aq "https://$PROD_API_HOST" "$T"/base/dex/*.dex && echo "ok:   server: https://$PROD_API_HOST" || { echo "FAIL: https://$PROD_API_HOST topilmadi"; fail=1; }
 # Faqat MANZIL ko'rinishidagi test serverlar. Bitta «localhost» so'zi kutubxonalarda (Socket.IO/OkHttp standart qiymati) bor — u xato emas.
-bad="$(cat "$T"/base/dex/*.dex | grep -aoE "(https?|wss?)://(localhost|127\.0\.0\.1|10\.0\.2\.2|[A-Za-z0-9.-]*ngrok[A-Za-z0-9.-]*|api-test[A-Za-z0-9.-]*)[^[:space:]\"]{0,40}" | sort -u | head -5)"
+# `|| true`: moslik topilmasa grep 1 qaytaradi — `set -e -o pipefail` skriptni jimgina to'xtatardi («TAYYOR» chiqmasdi)
+bad="$(cat "$T"/base/dex/*.dex | grep -aoE "(https?|wss?)://(localhost|127\.0\.0\.1|10\.0\.2\.2|[A-Za-z0-9.-]*ngrok[A-Za-z0-9.-]*|api-test[A-Za-z0-9.-]*)[^[:space:]\"]{0,40}" | sort -u | head -5 || true)"
 if [ -n "$bad" ]; then echo "FAIL: test server manzili bor:"; echo "$bad" | sed 's/^/      /'; fail=1; else echo "ok:   test server manzillari yo'q"; fi
-[ "$fail" = 0 ] || die "Tekshiruvdan o'tmadi — bu faylni Play'ga YUKLAMANG"
+# APK: imzo AAB bilan BIR XIL kalitdan (apksigner — Android SDK build-tools ichida); ichida ham production server
+AS="$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -1 || true)"
+if [ -n "$AS" ]; then
+  apkfp="$("$AS" verify --print-certs "$APK" 2>/dev/null | awk -F': ' '/certificate SHA-256 digest/{print toupper($2); exit}' || true)"
+  wantn="$(echo "$want" | tr -d ':' | tr 'a-f' 'A-F')"
+  if [ -z "$apkfp" ]; then echo "FAIL: APK imzolanmagan"; fail=1
+  elif [ "$apkfp" != "$wantn" ]; then echo "FAIL: APK boshqa kalit bilan imzolangan"; fail=1
+  else echo "ok:   APK imzosi — AAB bilan bir xil kalit"; fi
+else echo "eslatma: apksigner topilmadi — APK imzosi tekshirilmadi"; fi
+mkdir -p "$T/apk"; unzip -q "$APK" 'classes*.dex' -d "$T/apk"
+grep -aq "https://$PROD_API_HOST" "$T"/apk/classes*.dex && echo "ok:   APK server: https://$PROD_API_HOST" || { echo "FAIL: APK ichida https://$PROD_API_HOST yo'q"; fail=1; }
+[ "$fail" = 0 ] || die "Tekshiruvdan o'tmadi — bu fayllarni YUKLAMANG / tarqatmang"
 
-OUT="$ROOT/../LGO-Business-$VN-$VC.aab"
-cp "$AAB" "$OUT"
-say "TAYYOR: $(cd "$(dirname "$OUT")" && pwd)/$(basename "$OUT")  ($(du -h "$OUT" | cut -f1))"
+OUT="$ROOT/../LGO-Business-$VN-$VC.aab"; OUTAPK="$ROOT/../LGO-Business-$VN-$VC.apk"
+cp "$AAB" "$OUT"; cp "$APK" "$OUTAPK"
+DIR="$(cd "$(dirname "$OUT")" && pwd)"
+say "TAYYOR (ikkalasi bir xil versiya $VN / $VC):"
+echo "  AAB (Google Play):          $DIR/$(basename "$OUT")  ($(du -h "$OUT" | cut -f1))"
+echo "  APK (telefonga o'rnatish):  $DIR/$(basename "$OUTAPK")  ($(du -h "$OUTAPK" | cut -f1))"
 echo "Imzo SHA-256: $want  <- Play Console «Upload key» bilan solishtiring"
 echo "Play Console -> Ilova -> Test / Production -> Yangi reliz -> shu .aab ni yuklang."

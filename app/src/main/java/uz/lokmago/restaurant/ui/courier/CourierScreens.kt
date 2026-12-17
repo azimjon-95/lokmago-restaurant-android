@@ -44,7 +44,6 @@ import uz.lokmago.restaurant.courier.*
 import uz.lokmago.restaurant.ui.components.LgIcon
 import uz.lokmago.restaurant.util.som
 
-private val OFFER_SECONDS = 30
 private fun km(m: Int?) = when { m == null -> ""; m < 950 -> "${(m / 10) * 10} m"; else -> String.format(java.util.Locale.US, "%.1f km", m / 1000.0) }
 private fun minutes(n: Int) = if (n >= 60) "${n / 60} soat ${n % 60} daq" else "$n daq"
 private fun initials(name: String) = name.trim().split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }.ifBlank { "K" }
@@ -56,14 +55,15 @@ fun CourierRoot(vm: CourierViewModel = hiltViewModel()) {
     var tab by rememberSaveable { mutableStateOf(0) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val skipped: SnapshotStateList<String> = remember { mutableStateListOf() }        // «Rad etish» — faqat shu telefonda ko'rsatmaslik (boshqa kuryerlarga ta'sir qilmaydi)
+    val pushed by vm.queue.collectAsStateWithLifecycle()                                   // takliflar navbati (push darhol + server har 5 s)
     LaunchedEffect(tab) { if (tab == 1) vm.loadHistory(); if (tab == 2) { vm.loadStats(); vm.loadHistory() } }
     LaunchedEffect(Unit) { vm.loadStats() }
-    // Kirgandan keyin barcha ruxsatlar ketma-ket so'raladi; «Keyinroq» bosilsa Bosh sahifada ogohlantirish qoladi
+    // Ruxsatlar FAQAT BIR MARTA (birinchi kirishda) o'zi so'raladi; keyin hech qachon majburlanmaydi — yetishmasa Bosh sahifada kichik eslatma
     val ctx = LocalContext.current
     var missing by remember { mutableIntStateOf(CourierPerms.missing(ctx)) }
-    var gate by rememberSaveable { mutableStateOf(true) }
+    var gate by rememberSaveable { mutableStateOf(!vm.permFlowDone && CourierPerms.missing(ctx) > 0) }
     androidx.lifecycle.compose.LifecycleEventEffect(androidx.lifecycle.Lifecycle.Event.ON_RESUME) { missing = CourierPerms.missing(ctx) }
-    if (gate && missing > 0) { CourierPermissionGate(onClose = { gate = false; missing = CourierPerms.missing(ctx) }); return }
+    if (gate) { CourierPermissionGate(onClose = { gate = false; vm.markPermFlowDone(); missing = CourierPerms.missing(ctx) }); return }
 
     Box(Modifier.fillMaxSize().background(Cr.Surface)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
@@ -74,9 +74,12 @@ fun CourierRoot(vm: CourierViewModel = hiltViewModel()) {
             }
             BottomBar(tab, ui.offers.size + ui.actives.size) { tab = it }
         }
-        val offer = ui.offers.firstOrNull { it.id !in skipped }
-        if (ui.onShift && ui.hasRoom && offer != null && tab != 3) {
-            OfferModal(offer, ui.busy, onAccept = { vm.accept(offer.id); tab = 1 }, onReject = { skipped += offer.id; vm.reject(offer.id) }, onExpire = { skipped += offer.id })
+        // NAVBAT: bir vaqtda bir nechta taklif kelsa — birinchisi oynada, qolganlari «yana N ta»; qabul/rad etilgach keyingisi chiqadi
+        val queue = pushed.filter { it.id !in skipped }
+        val offer = queue.firstOrNull()
+        if (ui.onShift && ui.hasRoom && offer != null) {
+            OfferModal(offer, ui.busy, waiting = queue.size - 1, error = ui.offerError?.takeIf { it.first == offer.id }?.second,
+                onAccept = { vm.accept(offer.id) { tab = 1 } }, onReject = { skipped += offer.id; vm.reject(offer.id) })
         }
     }
 }
@@ -99,37 +102,30 @@ private fun BottomBar(selected: Int, badge: Int, onSelect: (Int) -> Unit) {
     }
 }
 
-/** Yangi buyurtma — telefon qo'ng'irog'iga o'xshash to'liq ekran modal: 30 soniyalik hisoblagich, «Rad etish» / «Qabul qilish». */
+/**
+ * Yangi buyurtma — telefon qo'ng'irog'iga o'xshash to'liq ekran oyna. Kuryer «Qabul qilish» yoki «Rad etish» ni bosmaguncha turadi
+ * (avval 30 s dan keyin o'zi yopilib, ovoz esa davom etardi). Boshqa kuryer olsa — o'zi yo'qoladi. Xato bo'lsa — shu oynada yoziladi.
+ */
 @Composable
-private fun OfferModal(o: COfferDto, busy: Boolean, onAccept: () -> Unit, onReject: () -> Unit, onExpire: () -> Unit) {
-    val left by produceState(OFFER_SECONDS, o.id) {
-        value = OFFER_SECONDS
-        while (value > 0) { kotlinx.coroutines.delay(1000); value -= 1 }
-        onExpire()
+private fun OfferModal(o: COfferDto, busy: Boolean, waiting: Int, error: String?, onAccept: () -> Unit, onReject: () -> Unit) {
+    Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
+        OfferPanel(o, busy, waiting = waiting, error = error, onAccept = onAccept, onReject = onReject)
     }
-    Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false)) { OfferPanel(o, busy, left, 0, onAccept, onReject) }
 }
 
 /**
  * Taklif ekrani (ilova ichidagi oyna ham, ilovadan tashqaridagi qo'ng'iroq oynasi ham shuni ishlatadi).
- * [left] — qolgan soniya; manfiy bo'lsa hisoblagich ko'rsatilmaydi. [waiting] — navbatda yana nechta taklif bor.
+ * [waiting] — navbatda yana nechta taklif bor; [error] — oxirgi «Qabul qilish» nima uchun o'tmagani (serverning o'z matni).
  */
 @Composable
-internal fun OfferPanel(o: COfferDto, busy: Boolean, left: Int, waiting: Int, onAccept: () -> Unit, onReject: () -> Unit) {
+internal fun OfferPanel(o: COfferDto, busy: Boolean, waiting: Int, error: String?, onAccept: () -> Unit, onReject: () -> Unit) {
     run {
         Column(Modifier.fillMaxSize().background(Cr.Dark).statusBarsPadding().navigationBarsPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.height(16.dp))
             Text("Yangi buyurtma!", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             if (waiting > 0) Text("Yana $waiting ta buyurtma kutmoqda", color = Color(0xFFFFB27A), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(20.dp))
-            if (left >= 0) Box(Modifier.size(96.dp), contentAlignment = Alignment.Center) {
-                Canvas(Modifier.fillMaxSize()) {
-                    val w = 8.dp.toPx()
-                    drawArc(Color(0x33FFFFFF), 0f, 360f, false, topLeft = Offset(w / 2, w / 2), size = Size(size.width - w, size.height - w), style = Stroke(w))
-                    drawArc(Cr.Orange, -90f, 360f * left / OFFER_SECONDS, false, topLeft = Offset(w / 2, w / 2), size = Size(size.width - w, size.height - w), style = Stroke(w, cap = StrokeCap.Round))
-                }
-                Text("${left}s", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
-            }
+            Box(Modifier.size(96.dp).clip(CircleShape).background(Cr.Orange), contentAlignment = Alignment.Center) { LgIcon(R.drawable.ic_delivery, Color.White, 48.dp) }
             Spacer(Modifier.height(20.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White).padding(18.dp)) {
                 Text(o.restaurantName.ifBlank { "Restoran" }, color = Cr.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
@@ -149,6 +145,7 @@ internal fun OfferPanel(o: COfferDto, busy: Boolean, left: Int, waiting: Int, on
                 }
             }
             Spacer(Modifier.weight(1f))
+            if (error != null) Text(error, color = Color(0xFFFFB4A8), fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF2A2F37)).clickable(onClick = onReject), contentAlignment = Alignment.Center) {
                     Text("Rad etish", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -175,9 +172,13 @@ private fun HomeTab(vm: CourierViewModel, ui: CourierUi, onOpenEarnings: () -> U
     val linked by CourierLiveState.connected.collectAsStateWithLifecycle()
     var denied by remember { mutableStateOf(false) }
     val perms = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
-        if (r[Manifest.permission.ACCESS_FINE_LOCATION] == true || r[Manifest.permission.ACCESS_COARSE_LOCATION] == true) { denied = false; vm.startShift() } else denied = true
+        denied = r[Manifest.permission.ACCESS_FINE_LOCATION] != true && r[Manifest.permission.ACCESS_COARSE_LOCATION] != true
+        vm.startShift()
     }
-    fun begin() = perms.launch(buildList { add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION); if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS) }.toTypedArray())
+    val ctx = LocalContext.current
+    // Joylashuv bor — darhol; yo'q bo'lsa bir marta so'raladi; rad etsa ham smena OCHILADI (takliflar keladi), faqat ogohlantirish
+    fun begin() = if (CourierLocationService.hasLocation(ctx)) vm.startShift()
+        else perms.launch(buildList { add(Manifest.permission.ACCESS_FINE_LOCATION); add(Manifest.permission.ACCESS_COARSE_LOCATION); if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS) }.toTypedArray())
     ui.message?.let { msg -> LaunchedEffect(msg) { kotlinx.coroutines.delay(4000); vm.clearMessage() } }
 
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

@@ -24,6 +24,10 @@ class AlertAttention(private val now: () -> Long) {
 
     /** Ilova hozir ekranda (foydalanuvchi ko'rib turibdi) — kuryer taklif oynasini ikkinchi marta ochmaslik uchun. */
     fun isAppVisible(): Boolean = visible
+    private var shown = 0
+    /** Bir nechta oyna (asosiy ekran + kuryer qo'ng'iroq oynasi) — biri ochilib, biri yopilganda «ko'rinmas» bo'lib qolmasin. */
+    @Synchronized fun screenStarted() { shown += 1; appVisible(true) }
+    @Synchronized fun screenStopped() { shown = (shown - 1).coerceAtLeast(0); if (shown == 0) appVisible(false) }
     fun appVisible(v: Boolean) { if (v == visible) return; visible = v; if (!v) { leftAt = now(); details = false } else lastTouch = now() }
     fun detailsOpen(v: Boolean) { if (v == details) return; details = v; if (!v) detailsLeftAt = now() else lastTouch = now() }
     /** Ekranga har bir tegish: «foydalanuvchi shu yerda» (bo'sh turib qolish hisobi qayta boshlanadi). */

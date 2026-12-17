@@ -31,7 +31,7 @@ class CourierNotifier @Inject constructor(@ApplicationContext private val ctx: C
             setSound(sound, attrs); enableVibration(true); vibrationPattern = longArrayOf(0, 400, 200, 400, 200, 700)
             lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
         })
-        // Jiringlashni [CourierAlertService] o'zi o'ynaydi (baland, qayta-qayta); kanal jim — ikki marta ovoz chiqmasin
+        // Jiringlashni [OfferRinger] o'zi o'ynaydi (baland, qayta-qayta); kanal jim — ikki marta ovoz chiqmasin
         nm.createNotificationChannel(NotificationChannel(CH_RING, "Kelayotgan buyurtma (qo'ng'iroq)", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "Yangi buyurtma kelganda telefon bloklangan bo'lsa ham to'liq ekran oyna"
             setSound(null, null); enableVibration(false); lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC; setShowBadge(false)

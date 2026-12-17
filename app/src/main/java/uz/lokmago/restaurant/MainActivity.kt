@@ -29,8 +29,8 @@ class MainActivity : ComponentActivity() {
     @javax.inject.Inject lateinit var alertController: uz.lokmago.restaurant.alert.AlertController
 
     // The alarm follows the user: visible app → whisper, left the app / locked → full volume (AlertAttention)
-    override fun onStart() { super.onStart(); alertController.attention.appVisible(true) }
-    override fun onStop() { alertController.attention.appVisible(false); super.onStop() }
+    override fun onStart() { super.onStart(); alertController.attention.screenStarted() }
+    override fun onStop() { alertController.attention.screenStopped(); super.onStop() }
     override fun dispatchTouchEvent(ev: android.view.MotionEvent): Boolean { alertController.attention.touched(); return super.dispatchTouchEvent(ev) }
     private val vm: AppViewModel by viewModels()
     private val openRequest = MutableStateFlow<OpenRequest?>(null)

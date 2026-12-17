@@ -26,6 +26,8 @@ data class CourierUi(
     val earningsHidden: Boolean = false,
     /** Admin mijozdan olinadigan jami summani ko'rsatmaslikni belgilagan. */
     val collectHidden: Boolean = false,
+    /** Oxirgi «Qabul qilish» xatosi (taklif oynasida ko'rsatiladi). */
+    val offerError: Pair<String, String>? = null,
 ) {
     /** Eski kod uchun: birinchi faol buyurtma. */
     val active: CActiveDto? get() = actives.firstOrNull()
@@ -41,6 +43,10 @@ class CourierViewModel @Inject constructor(
 ) : ViewModel() {
     val ui = MutableStateFlow(CourierUi())
     val me = session.courier
+    /** Push orqali kelgan takliflar (server ro'yxati kelguncha ham oyna darhol chiqsin). */
+    val queue = alerts.offers
+    val permFlowDone: Boolean get() = session.courierPermFlowDone
+    fun markPermFlowDone() { session.courierPermFlowDone = true }
     private var poll: Job? = null
 
     init { startPolling(); loadMe() }
@@ -111,9 +117,22 @@ class CourierViewModel @Inject constructor(
 
     fun startShift() = act { courierCall { api.startShift() }; session.courierShiftOn = true; CourierLocationService.start(ctx); registrar.ensureRegistered(); load() }
     fun endShift() = act { courierCall { api.endShift() }; session.courierShiftOn = false; alerts.clear(); CourierLocationService.stop(ctx); load() }
-    fun accept(id: String) = act { courierCall { api.accept(id) }; alerts.remove(id); routeAt = 0; load() }
+    /** Qabul: muvaffaqiyatda [onOk] (Buyurtmalar sahifasiga o'tadi); xato — taklif oynasining o'zida ko'rsatiladi. */
+    fun accept(id: String, onOk: () -> Unit) = viewModelScope.launch {
+        if (ui.value.busy) return@launch
+        ui.value = ui.value.copy(busy = true, offerError = null)
+        try {
+            courierCall { api.accept(id) }
+            alerts.remove(id); routeAt = 0
+            ui.value = ui.value.copy(busy = false, offers = ui.value.offers.filter { it.id != id })
+            onOk(); load()
+        } catch (e: AppError) {
+            ui.value = ui.value.copy(busy = false, offerError = id to (e.message ?: "Buyurtmani olib bo'lmadi"))
+            load()                                                     // boshqa kuryer olgan bo'lsa — navbatdan o'zi chiqadi
+        }
+    }
     /** «Rad etish»: shu telefonda boshqa jiringlamaydi. */
-    fun reject(id: String) = alerts.dismiss(id)
+    fun reject(id: String) { alerts.dismiss(id); ui.value = ui.value.copy(offerError = null) }
     /** «Taomni oldim» (aynan shu buyurtma) — mijoz ma'lumoti ochiladi; keyingi qadam «Topshirdim». */
     fun pickup(orderId: String) = act { courierCall { api.pickup(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Taom olindi ✓ — mijoz ma'lumoti ochildi"); load() }
     fun deliver(orderId: String) = act { courierCall { api.deliver(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Buyurtma topshirildi ✓"); load(); loadStats() }

@@ -63,6 +63,10 @@ class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
         get() = prefs.getBoolean("c_shift_on", false)
         set(v) { prefs.edit().putBoolean("c_shift_on", v).apply() }
     /** Admin haq / naqd summani yashirgan (oxirgi ma'lum): ilova ochilmagan paytdagi taklif oynasi ham shunga amal qiladi. */
+    /** Ruxsatlar oynasi bir marta ko'rsatildi — boshqa hech qachon o'zi chiqmaydi (kuryer «qayta-qayta so'rayapti» deb shikoyat qilgan). */
+    var courierPermFlowDone: Boolean
+        get() = prefs.getBoolean("c_perm_done", false)
+        set(v) { prefs.edit().putBoolean("c_perm_done", v).apply() }
     var courierHideEarnings: Boolean
         get() = prefs.getBoolean("c_hide_earn", false)
         set(v) { prefs.edit().putBoolean("c_hide_earn", v).apply() }

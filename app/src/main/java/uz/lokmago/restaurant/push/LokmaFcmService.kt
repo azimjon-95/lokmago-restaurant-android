@@ -42,8 +42,14 @@ class LokmaFcmService : FirebaseMessagingService() {
         // Kuryer tomoni: o'z sessiyasi bilan (restoran sessiyasiga bog'liq emas)
         when (m) {
             is PushMessage.CourierOffer -> {
-                // Baland signal + qo'ng'iroq oynasi (xizmat); tizim xizmatni ishga tushirishga ruxsat bermasa — oddiy bildirishnoma ovozi
-                if (session.courierToken != null && !courierAlerts.onPush(m.assignmentId, m.title, m.body)) courierNotifier.notifyOffer(m.assignmentId, m.title, m.body)
+                if (session.courierToken == null) return
+                if (courierAlerts.isDismissed(m.assignmentId)) return
+                courierAlerts.onPush(m.assignmentId, m.title, m.body)        // navbat + baland signal (smena xizmati jarayonni tirik ushlaydi)
+                if (!uz.lokmago.restaurant.courier.CourierLocationService.running) {
+                    // xizmat o'lgan (telefon tozalagan): ovozli bildirishnoma + xizmatni qayta tiklash (yuqori ustuvor push bunga ruxsat beradi)
+                    courierNotifier.notifyOffer(m.assignmentId, m.title, m.body)
+                    if (session.courierShiftOn) uz.lokmago.restaurant.courier.CourierLocationService.start(this)
+                }
                 return
             }
             is PushMessage.CourierOfferClosed -> { courierAlerts.onClosed(m.assignmentId); courierNotifier.cancel(m.assignmentId); return }

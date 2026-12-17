@@ -40,6 +40,6 @@ mkdir -p "$J/src"
 sed -e 's/^import org\.junit\.Assert\.\*/import lokma.shim.*/' -e 's/^import org\.junit\.Test/import lokma.shim.Test/' "$T/data/remote/ApiJsonTest.kt" > "$J/src/ApiJsonTest.kt"
 "$KC" -nowarn -Xplugin="$CACHE/kotlinc/lib/kotlinx-serialization-compiler-plugin.jar" -cp "$SER_CP:$COROUTINES" -d "$J/out" \
   "$ROOT/tools/kotlin-check/shim/Shim.kt" "$ROOT/tools/kotlin-check/shim/Runner.kt" "$ROOT/tools/kotlin-check/shim/RetrofitStub.kt" \
-  "$M/data/remote/ApiJson.kt" "$M/data/remote/dto/Dto.kt" "$M"/domain/*.kt "$M/util/Format.kt" "$M/courier/CourierApi.kt" "$J/src/ApiJsonTest.kt" 2>&1 | grep -v "^warning:" || true
+  "$M/data/remote/ApiJson.kt" "$M/data/remote/dto/Dto.kt" "$M"/domain/*.kt "$M/util/Format.kt" "$M/courier/CourierApi.kt" "$M/courier/LenientNumbers.kt" "$J/src/ApiJsonTest.kt" 2>&1 | grep -v "^warning:" || true
 java -cp "$J/out:$CACHE/kotlinc/lib/kotlin-stdlib.jar:$SER_CP:$COROUTINES" lokma.shim.RunnerKt uz.lokmago.restaurant.data.remote.ApiJsonTest
 

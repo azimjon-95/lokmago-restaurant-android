@@ -6,6 +6,8 @@ import org.junit.Test
 import uz.lokmago.restaurant.courier.CDeviceReq
 import uz.lokmago.restaurant.courier.CMeReq
 import uz.lokmago.restaurant.courier.CBoardDto
+import uz.lokmago.restaurant.courier.CAcceptRes
+import uz.lokmago.restaurant.courier.COfferDto
 import uz.lokmago.restaurant.courier.CStepReq
 import uz.lokmago.restaurant.data.remote.dto.OrderDto
 import uz.lokmago.restaurant.data.remote.dto.DeviceRegisterRequest
@@ -57,6 +59,16 @@ class ApiJsonTest {
 
     @Test fun `pickup and deliver send the order id - the server picks THAT order among several`() {
         assertEquals("{\"orderId\":\"abc\"}", ApiJson.encodeToString(CStepReq("abc")))
+    }
+
+    @Test fun `courier money with fractions decodes - offers and accept no longer fail as server error`() {
+        val offers = ApiJson.decodeFromString<List<COfferDto>>("""[{"id":"o1","deliveryFee":11687.5,"earningSom":11687.5,"collectAmount":133437.25,"distanceM":412.6,"itemsCount":2},{"id":"o2","deliveryFee":null}]""")
+        assertEquals(11688L, offers[0].deliveryFee); assertEquals(133437L, offers[0].collectAmount); assertEquals(413, offers[0].distanceM)
+        assertEquals(0L, offers[1].deliveryFee)
+        val acc = ApiJson.decodeFromString<CAcceptRes>("""{"ok":true,"active":{"id":"a1","deliveryFee":9999.99,"collectAmount":120000,"etaMin":null,"legToCustomerM":1530.4}}""")
+        assertEquals(10000L, acc.active?.deliveryFee); assertEquals(1530, acc.active?.legToCustomerM); assertEquals(null, acc.active?.etaMin)
+        val b = ApiJson.decodeFromString<CBoardDto>("""{"orders":[],"maxActive":2,"totalEarningSom":23375.5,"totalCollectSom":0.4}""")
+        assertEquals(23376L, b.totalEarningSom)
     }
 
     @Test fun `restaurant order with a LokmaGo courier gets a live ETA line`() {

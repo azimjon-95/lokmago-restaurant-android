@@ -8,33 +8,33 @@ import uz.lokmago.restaurant.data.remote.dto.OkDto
 @Serializable data class CLoginReq(val login: String, val password: String)
 @Serializable data class CCourierDto(val id: String = "", val login: String = "", val name: String = "", val phone: String = "", val vehicle: String = "")
 @Serializable data class CLoginRes(val token: String, val courier: CCourierDto = CCourierDto())
-@Serializable data class CShiftDto(val id: String = "", val startedAt: String? = null, val deliveries: Int = 0, val distanceM: Int = 0)
+@Serializable data class CShiftDto(val id: String = "", val startedAt: String? = null, val deliveries: Num = 0, val distanceM: Num = 0)
 @Serializable data class CShiftState(val onShift: Boolean = false, val shift: CShiftDto? = null, val activeAssignmentId: String? = null)
 @Serializable data class COfferDto(
     val id: String, val orderCode: String = "", val createdAt: String? = null,
     val restaurantName: String = "", val restaurantAddress: String = "", val restaurantLat: Double? = null, val restaurantLng: Double? = null,
-    val addressLabel: String = "", val itemsSummary: String = "", val deliveryFee: Long = 0, val isPaid: Boolean = false,
-    val collectAmount: Long = 0, val paymentMethod: String = "", val distanceM: Int? = null,
+    val addressLabel: String = "", val itemsSummary: String = "", val deliveryFee: Som = 0, val isPaid: Boolean = false,
+    val collectAmount: Som = 0, val paymentMethod: String = "", val distanceM: Num? = null,
     // LokmaGo qutisi: deliveryFee = KURYER haqi. Eski server maydonlarni yubormaydi — standart qiymatlar xavfsiz.
-    val kind: String = "", val earningSom: Long = 0, val freeDelivery: Boolean = false, val itemsCount: Int = 0,
+    val kind: String = "", val earningSom: Som = 0, val freeDelivery: Boolean = false, val itemsCount: Num = 0,
 )
-@Serializable data class CItem(val name: String = "", val quantity: Int = 0)
+@Serializable data class CItem(val name: String = "", val quantity: Num = 0)
 @Serializable data class CActiveDto(
     val id: String, val orderId: String = "", val orderCode: String = "",
     val restaurantName: String = "", val restaurantAddress: String = "", val restaurantPhone: String = "", val restaurantLat: Double? = null, val restaurantLng: Double? = null,
     val customerName: String = "", val customerPhone: String = "", val addressLabel: String = "", val addressNote: String = "", val lat: Double? = null, val lng: Double? = null,
     val items: List<CItem> = emptyList(), val itemsSummary: String = "", val note: String = "",
-    val deliveryFee: Long = 0, val isPaid: Boolean = false, val collectAmount: Long = 0, val paymentMethod: String = "",
+    val deliveryFee: Som = 0, val isPaid: Boolean = false, val collectAmount: Som = 0, val paymentMethod: String = "",
     // Bosqichlar (LokmaGo qutisi): to_restaurant → «Taomni oldim» → to_customer → «Topshirdim». Havola oqimida: darhol to_customer.
     val kind: String = "", val stage: String = "", val pickedUp: Boolean = false, val canPickup: Boolean = false, val canDeliver: Boolean = true,
-    val earningSom: Long = 0, val freeDelivery: Boolean = false,
+    val earningSom: Som = 0, val freeDelivery: Boolean = false,
     // Jonli (server courierEta): mijoz ma'lumoti «Taomni oldim»gacha yopiq (customerHidden), etaMin — keyingi to'xtashgacha ~daqiqa
-    val customerHidden: Boolean = false, val etaMin: Int? = null, val distanceM: Int? = null, val atRestaurant: Boolean = false, val nearCustomer: Boolean = false,
-    val legToCustomerMin: Int? = null, val legToCustomerM: Int? = null,
+    val customerHidden: Boolean = false, val etaMin: Num? = null, val distanceM: Num? = null, val atRestaurant: Boolean = false, val nearCustomer: Boolean = false,
+    val legToCustomerMin: Num? = null, val legToCustomerM: Num? = null,
 )
 @Serializable data class CLoc(val lat: Double = 0.0, val lng: Double = 0.0)
-@Serializable data class CBoardDto(val orders: List<CActiveDto> = emptyList(), val maxActive: Int = 3, val totalEarningSom: Long = 0, val totalCollectSom: Long = 0, val location: CLoc? = null, val earningsHidden: Boolean = false, val collectHidden: Boolean = false)
-@Serializable data class CRouteDto(val ok: Boolean = true, val target: String = "", val points: List<List<Double>> = emptyList(), val distanceKm: Double? = null, val durationMin: Int? = null)
+@Serializable data class CBoardDto(val orders: List<CActiveDto> = emptyList(), val maxActive: Num = 3, val totalEarningSom: Som = 0, val totalCollectSom: Som = 0, val location: CLoc? = null, val earningsHidden: Boolean = false, val collectHidden: Boolean = false)
+@Serializable data class CRouteDto(val ok: Boolean = true, val target: String = "", val points: List<List<Double>> = emptyList(), val distanceKm: Double? = null, val durationMin: Num? = null)
 @Serializable data class CStepReq(val orderId: String)
 @Serializable data class CPickupRes(val ok: Boolean = true, val already: Boolean = false, val active: CActiveDto? = null)
 @Serializable data class CDistrictDto(val id: String = "", val uz: String = "", val group: String = "")
@@ -46,15 +46,15 @@ import uz.lokmago.restaurant.data.remote.dto.OkDto
 @Serializable data class CAcceptRes(val ok: Boolean = true, val active: CActiveDto? = null)
 @Serializable data class CActiveRes(val active: CActiveDto? = null)
 @Serializable data class CHistoryDto(
-    val id: String = "", val orderCode: String = "", val restaurantName: String = "", val addressLabel: String = "", val deliveryFee: Long = 0,
-    val collectAmount: Long = 0, val isPaid: Boolean = false, val assignedAt: String? = null, val deliveredAt: String? = null, val minutes: Int? = null,
+    val id: String = "", val orderCode: String = "", val restaurantName: String = "", val addressLabel: String = "", val deliveryFee: Som = 0,
+    val collectAmount: Som = 0, val isPaid: Boolean = false, val assignedAt: String? = null, val deliveredAt: String? = null, val minutes: Num? = null,
 )
-@Serializable data class CPeriod(val deliveries: Int = 0, val deliveryFees: Long = 0, val shifts: Int = 0, val workedMinutes: Int = 0, val distanceKm: Double = 0.0)
+@Serializable data class CPeriod(val deliveries: Num = 0, val deliveryFees: Som = 0, val shifts: Num = 0, val workedMinutes: Num = 0, val distanceKm: Double = 0.0)
 @Serializable data class CStats(val today: CPeriod = CPeriod(), val week: CPeriod = CPeriod(), val month: CPeriod = CPeriod(), val earningsHidden: Boolean = false, val collectHidden: Boolean = false)
 @Serializable data class CLocationReq(val lat: Double, val lng: Double, val accuracy: Double? = null, val speed: Double? = null, val heading: Double? = null)
 @Serializable data class CDeviceReq(val token: String, val platform: String = "android", val appVersion: String? = null)
 @Serializable data class CDeviceDel(val token: String)
-@Serializable data class CSent(val sent: Int = 0)
+@Serializable data class CSent(val sent: Num = 0)
 
 interface CourierApi {
     @POST("courier-app/login") suspend fun login(@Body b: CLoginReq): CLoginRes

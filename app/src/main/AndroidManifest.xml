@@ -11,11 +11,10 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
-    <!-- Kuryer: smena ochiq bo'lganda joylashuv har 5 soniyada (foreground xizmat). «Doim ruxsat»: telefon qayta yonganda smena xizmati o'zi qaytishi uchun -->
+    <!-- Kuryer: smena ochiq bo'lganda joylashuv har 5 soniyada (foreground xizmat). «Doim joylashuv» KERAK EMAS -->
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
-    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <!-- Kuryer: yangi buyurtma telefon qo'ng'irog'iga o'xshash oyna bo'lib boshqa ilova / bloklangan ekran ustida chiqadi -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
@@ -92,11 +91,6 @@
             </intent-filter>
         </service>
 
-        <service
-            android:name=".courier.CourierAlertService"
-            android:exported="false"
-            android:foregroundServiceType="mediaPlayback" />
-
         <activity
             android:name=".courier.CourierOfferActivity"
             android:exported="false"
@@ -110,7 +104,11 @@
         <service
             android:name=".courier.CourierLocationService"
             android:exported="false"
-            android:foregroundServiceType="location" />
+            android:foregroundServiceType="location|specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="On-shift delivery couriers receive new delivery jobs in real time and are alerted immediately, even after the phone restarts, until they end their shift." />
+        </service>
 
         <receiver
             android:name=".alert.OrderWatchdog"
