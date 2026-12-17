@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,10 +29,15 @@ data class CourierUi(
     val collectHidden: Boolean = false,
     /** Oxirgi «Qabul qilish» xatosi (taklif oynasida ko'rsatiladi). */
     val offerError: Pair<String, String>? = null,
+    /** Oxirgi nosozlik matni (CrashLog) — Profil sahifasida, nusxa olish uchun. */
+    val lastCrash: String? = null,
 ) {
     /** Eski kod uchun: birinchi faol buyurtma. */
     val active: CActiveDto? get() = actives.firstOrNull()
     val hasRoom: Boolean get() = actives.size < maxActive
+    /** Ro'yxatlar uchun takrorsiz: faol buyurtma takliflarda qayta chiqmaydi (LazyColumn kaliti takrorlansa ilova yiqiladi). */
+    val activeList: List<CActiveDto> get() = actives.distinctBy { orderKey(it) }
+    val freeOffers: List<COfferDto> get() { val taken = actives.map { orderKey(it) }.toSet(); return offers.distinctBy { it.id }.filter { it.id !in taken } }
 }
 
 /** Kuryer tomonining BITTA ko'rinish-modeli: smena, takliflar (har 5 s yangilanadi), faol buyurtma, tarix, hisobot. */
@@ -41,7 +47,16 @@ class CourierViewModel @Inject constructor(
     private val api: CourierApi, private val session: SessionStore, private val registrar: CourierDeviceRegistrar,
     private val alerts: CourierOfferAlerts,
 ) : ViewModel() {
-    val ui = MutableStateFlow(CourierUi())
+    // Smena holati server javobi kelguncha telefondagi oxirgi holatdan: avval ochilishda «Oflayn» ko'rinib, kuryer chalg'ib qolardi
+    val ui = MutableStateFlow(CourierUi(onShift = session.courierShiftOn))
+    /*
+     * HIMOYA: korutinada kutilmagan xato ilovani YIQITMAYDI — sababi CrashLog'ga yoziladi, ekranda qisqa xabar. Avval faqat AppError
+     * ushlanardi: boshqa har qanday xato («Qabul qilish»dan keyin) butun ilovani yopib yuborardi.
+     */
+    private val guard = CoroutineExceptionHandler { _, e ->
+        uz.lokmago.restaurant.CrashLog.note(e, "CourierViewModel")
+        ui.value = ui.value.copy(busy = false, message = "Kutilmagan xato (${e.javaClass.simpleName}). Qayta urinib ko'ring", lastCrash = uz.lokmago.restaurant.CrashLog.read(ctx))
+    }
     val me = session.courier
     /** Push orqali kelgan takliflar (server ro'yxati kelguncha ham oyna darhol chiqsin). */
     val queue = alerts.offers
@@ -49,10 +64,20 @@ class CourierViewModel @Inject constructor(
     fun markPermFlowDone() { session.courierPermFlowDone = true }
     private var poll: Job? = null
 
-    init { startPolling(); loadMe() }
+    init { startPolling(); loadMe(); sendCrash() }
+
+    /** Oldingi nosozlik bo'lsa — serverga (bir marta) va Profilga. */
+    private fun sendCrash() = viewModelScope.launch(guard) {
+        val text = uz.lokmago.restaurant.CrashLog.read(ctx) ?: return@launch
+        ui.value = ui.value.copy(lastCrash = text)
+        if (session.courierToken == null) return@launch
+        val v = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull()
+        runCatching { courierCall { api.crash(CCrashReq(text, v, fatal = text.startsWith("YIQILDI"))) } }
+            .onSuccess { uz.lokmago.restaurant.CrashLog.clear(ctx) }
+    }
 
     /** Ish tumanlari + hamyon + tumanlar ro'yxati (bir marta; kirish va o'zgartirishdan keyin). Xato bo'lsa jim — asosiy ish to'xtamaydi. */
-    fun loadMe() = viewModelScope.launch {
+    fun loadMe() = viewModelScope.launch(guard) {
         if (session.courierToken == null) return@launch
         runCatching { courierCall { api.me() } }.onSuccess { ui.value = ui.value.copy(workDistricts = it.courier.workDistricts, wallet = it.wallet, earningsHidden = it.earningsHidden, collectHidden = it.collectHidden); persistFlags() }
         if (ui.value.districts.isEmpty()) runCatching { courierCall { api.districts() } }.onSuccess { ui.value = ui.value.copy(districts = it.districts) }
@@ -62,10 +87,10 @@ class CourierViewModel @Inject constructor(
     /** Takliflar va faol buyurtma har 5 soniyada (push bilan birga: push — uyg'otadi, bu — ro'yxatni to'g'ri ushlaydi). */
     private fun startPolling() {
         poll?.cancel()
-        poll = viewModelScope.launch { while (true) { if (session.courierToken != null) refresh(); delay(5_000) } }
+        poll = viewModelScope.launch(guard) { while (true) { if (session.courierToken != null) refresh(); delay(5_000) } }
     }
 
-    fun refresh() = viewModelScope.launch { load() }
+    fun refresh() = viewModelScope.launch(guard) { load() }
 
     private suspend fun load() {
         try {
@@ -107,7 +132,7 @@ class CourierViewModel @Inject constructor(
         ui.value = ui.value.copy(routes = fresh)
     }
 
-    private fun act(block: suspend () -> Unit) = viewModelScope.launch {
+    private fun act(block: suspend () -> Unit) = viewModelScope.launch(guard) {
         ui.value = ui.value.copy(busy = true, message = null)
         try { block() } catch (e: AppError) { ui.value = ui.value.copy(message = e.message) }
         ui.value = ui.value.copy(busy = false)
@@ -118,7 +143,7 @@ class CourierViewModel @Inject constructor(
     fun startShift() = act { courierCall { api.startShift() }; session.courierShiftOn = true; CourierLocationService.start(ctx); registrar.ensureRegistered(); load() }
     fun endShift() = act { courierCall { api.endShift() }; session.courierShiftOn = false; alerts.clear(); CourierLocationService.stop(ctx); load() }
     /** Qabul: muvaffaqiyatda [onOk] (Buyurtmalar sahifasiga o'tadi); xato — taklif oynasining o'zida ko'rsatiladi. */
-    fun accept(id: String, onOk: () -> Unit) = viewModelScope.launch {
+    fun accept(id: String, onOk: () -> Unit) = viewModelScope.launch(guard) {
         if (ui.value.busy) return@launch
         ui.value = ui.value.copy(busy = true, offerError = null)
         try {
@@ -138,11 +163,11 @@ class CourierViewModel @Inject constructor(
     fun deliver(orderId: String) = act { courierCall { api.deliver(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Buyurtma topshirildi ✓"); load(); loadStats() }
     /** «Buyurtmadan voz kechish» — taom olinmagan bo'lsa; buyurtma boshqa kuryerga o'tadi. */
     fun release(orderId: String) = act { courierCall { api.release(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Buyurtma qutiga qaytarildi"); load() }
-    fun loadHistory() = viewModelScope.launch { runCatching { courierCall { api.history(50) } }.onSuccess { ui.value = ui.value.copy(history = it) } }
-    fun loadStats() = viewModelScope.launch { runCatching { courierCall { api.stats() } }.onSuccess { ui.value = ui.value.copy(stats = it, earningsHidden = it.earningsHidden, collectHidden = it.collectHidden); persistFlags() } }
+    fun loadHistory() = viewModelScope.launch(guard) { runCatching { courierCall { api.history(50) } }.onSuccess { ui.value = ui.value.copy(history = it) } }
+    fun loadStats() = viewModelScope.launch(guard) { runCatching { courierCall { api.stats() } }.onSuccess { ui.value = ui.value.copy(stats = it, earningsHidden = it.earningsHidden, collectHidden = it.collectHidden); persistFlags() } }
     fun clearMessage() { ui.value = ui.value.copy(message = null) }
 
-    fun login(login: String, password: String, onDone: (String?) -> Unit) = viewModelScope.launch {
+    fun login(login: String, password: String, onDone: (String?) -> Unit) = viewModelScope.launch(guard) {
         if (login.isBlank() || password.isBlank()) { onDone("Login va parolni kiriting"); return@launch }
         try {
             val r = courierCall { api.login(CLoginReq(login.trim(), password)) }
@@ -156,7 +181,7 @@ class CourierViewModel @Inject constructor(
     fun testPush() = act { val r = courierCall { api.testPush() }; ui.value = ui.value.copy(message = if (r.sent > 0) "Test yuborildi: bildirishnoma kelishi kerak" else "Telefon serverda ro'yxatda emas — ilovani qayta oching") }
 
     /** Chiqish: smena yopiq bo'lishi shart (UI buni tekshiradi). Push tokeni serverdan o'chiriladi (JWT hali bor paytda). */
-    fun logout() = viewModelScope.launch {
+    fun logout() = viewModelScope.launch(guard) {
         registrar.unregister()
         CourierLocationService.stop(ctx)
         alerts.clear()

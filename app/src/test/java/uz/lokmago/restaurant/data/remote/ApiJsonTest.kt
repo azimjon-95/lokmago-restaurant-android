@@ -116,4 +116,9 @@ class ApiJsonTest {
         assertEquals("Restoranga berildi: 100 000 so'm", uz.lokmago.restaurant.ui.courier.restaurantCashLine(100000, given = true))
         assertNull(uz.lokmago.restaurant.ui.courier.restaurantCashLine(0, given = false))
     }
+
+    @Test fun `real accept response from the server decodes`() {
+        val r = ApiJson.decodeFromString<uz.lokmago.restaurant.courier.CAcceptRes>("""{"ok":true,"active":{"id":"6b245a971c93f7354c53fb28","orderId":"6b245a971c93f7354c53fb28","kind":"pool","orderCode":"21","assignedAt":"2026-12-17T21:56:39.740Z","status":"ready","stage":"to_restaurant","pickedUp":false,"canPickup":true,"canDeliver":false,"restaurantName":"Osh markazi","restaurantAddress":"","restaurantPhone":"","restaurantLat":null,"restaurantLng":null,"customerHidden":true,"customerName":"","customerPhone":"","addressLabel":"Pop tumani","addressNote":"","lat":null,"lng":null,"items":[{"name":"Osh","quantity":2}],"itemsSummary":"2× Osh","note":"","deliveryFee":0,"earningSom":0,"freeDelivery":false,"isPaid":false,"collectAmount":133000,"paymentMethod":"cash","payRestaurantSom":103000,"restaurantPaid":false,"etaMin":null,"distanceM":null,"atRestaurant":false,"nearCustomer":false,"legToCustomerMin":null,"legToCustomerM":null,"readyAt":null,"acceptedAt":null},"earningsHidden":true}""")
+        assertEquals(103000L, r.active?.payRestaurantSom)
+    }
 }

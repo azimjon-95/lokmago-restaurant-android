@@ -50,7 +50,8 @@ class CourierLocationService : Service() {
     @Inject lateinit var alerts: CourierOfferAlerts
     @Inject lateinit var alert: AlertController
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // Kutilmagan xato smena xizmatini (va butun ilovani) yiqitmaydi: sababi CrashLog'ga, sikl keyingi aylanishda davom etadi
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + kotlinx.coroutines.CoroutineExceptionHandler { _, e -> uz.lokmago.restaurant.CrashLog.note(e, "CourierLocationService") })
     private var job: Job? = null
     private var lm: LocationManager? = null
     private var listening = false
@@ -114,7 +115,9 @@ class CourierLocationService : Service() {
                 catch (e: AppError.Message) { if (e.message?.contains("Ishni boshladim") == true) { finish(); return } }
                 catch (_: AppError) { CourierLiveState.connected.value = false }
             }
-            if (!alert.attention.isAppVisible()) pollOffers()             // ilova ochiq bo'lsa ekran o'zi so'raydi
+            try { if (!alert.attention.isAppVisible()) pollOffers() }      // ilova ochiq bo'lsa ekran o'zi so'raydi
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { uz.lokmago.restaurant.CrashLog.note(e, "pollOffers") }   // bitta xato smenani to'xtatmasin
             delay(5_000)
         }
     }

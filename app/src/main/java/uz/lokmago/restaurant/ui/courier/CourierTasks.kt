@@ -199,8 +199,8 @@ private fun MiniMap(a: CActiveDto, route: CRouteDto?, me: CLoc?) {
     val line = route?.points?.filter { it.size >= 2 }?.map { CLoc(it[0], it[1]) }.orEmpty()
     val all = listOfNotNull(rest, cust, me) + line
     Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFEEF1F4))) {
-        if (all.size < 2) { Text("Xarita: joylashuv aniqlanmoqda…", color = Cr.Muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center)); return@Box }
-        Canvas(Modifier.fillMaxSize()) {
+        if (all.size < 2) Text("Xarita: joylashuv aniqlanmoqda…", color = Cr.Muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
+        else Canvas(Modifier.fillMaxSize()) {
             val pad = 28.dp.toPx()
             val minLat = all.minOf { it.lat }; val maxLat = all.maxOf { it.lat }; val minLng = all.minOf { it.lng }; val maxLng = all.maxOf { it.lng }
             val cosLat = Math.cos(Math.toRadians((minLat + maxLat) / 2)).coerceAtLeast(0.2)

@@ -75,7 +75,12 @@ class CourierOfferActivity : ComponentActivity() {
         startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP))
         finish(); null
     } catch (e: AppError.Unauthorized) { alerts.clear(); finish(); null }
-    catch (e: AppError) { e.message ?: "Buyurtmani olib bo'lmadi" }   // sababi oynada yoziladi; boshqa kuryer olgan bo'lsa keyingi so'rovda navbatdan o'zi chiqadi
+    catch (e: AppError) { e.message ?: "Buyurtmani olib bo'lmadi" }
+    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+    catch (e: Exception) {   // kutilmagan xato oynani (va ilovani) yiqitmaydi — sababi CrashLog'da
+        uz.lokmago.restaurant.CrashLog.note(e, "CourierOfferActivity.accept")
+        "Kutilmagan xato (${e.javaClass.simpleName}). Qayta urinib ko'ring"
+    }   // sababi oynada yoziladi; boshqa kuryer olgan bo'lsa keyingi so'rovda navbatdan o'zi chiqadi
 
     override fun onStart() { super.onStart(); alert.attention.screenStarted() }
     override fun onStop() { alert.attention.screenStopped(); super.onStop() }

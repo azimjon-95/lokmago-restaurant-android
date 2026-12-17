@@ -69,5 +69,17 @@ suspend fun <T> courierCall(block: suspend () -> T): T = try {
 } catch (e: IOException) {
     throw AppError.Offline()
 } catch (e: kotlinx.serialization.SerializationException) {
+    uz.lokmago.restaurant.CrashLog.note(e, "courierCall: javobni o'qib bo'lmadi")
     throw AppError.Server(502)
+} catch (e: AppError) {
+    throw e
+} catch (e: kotlinx.coroutines.CancellationException) {
+    throw e
+} catch (e: Exception) {
+    /*
+     * KUTILMAGAN xato (Retrofit/konverter/boshqa): avval chaqiruvchi faqat AppError'ni ushlardi — bunday xato ILOVANI YIQITARDI
+     * («Qabul qilish» bosilsa ilova yopilib qolardi). Endi oddiy xato bo'lib ekranda yoziladi, sababi CrashLog'ga tushadi.
+     */
+    uz.lokmago.restaurant.CrashLog.note(e, "courierCall")
+    throw AppError.Message("Kutilmagan xato (${e.javaClass.simpleName}). Qayta urinib ko'ring")
 }

@@ -23,6 +23,7 @@ class LokmaGoApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        CrashLog.install(this)          // yiqilsa sababi saqlanadi (keyingi ochilishda serverga va Profilga)
         notifier.ensureChannels()
         courierNotifier.ensureChannels()
         // Logged in => the listener runs (screen off, app swiped away, after reboot). Logged out => it stops.

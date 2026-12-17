@@ -136,7 +136,8 @@ internal fun OfferPanel(o: COfferDto, busy: Boolean, waiting: Int, error: String
                 if (o.itemsSummary.isNotBlank()) { Spacer(Modifier.height(10.dp)); Text(o.itemsSummary, color = Cr.Muted, fontSize = 13.sp) }
                 Spacer(Modifier.height(14.dp))
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Cr.OrangeSoft).padding(14.dp)) {
-                    if (LocalShowEarnings.current) {
+                    // 0 so'm — admin haqni yashirgan (kunlik/oylik haq): «daromadingiz 0» yozilmaydi
+                    if (LocalShowEarnings.current && (o.deliveryFee > 0 || o.freeDelivery)) {
                         Text("Sizning daromadingiz", color = Cr.Muted, fontSize = 12.sp)
                         Text(o.deliveryFee.som(), color = Cr.Orange, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
                         if (o.freeDelivery) Text("Mijozga yetkazish tekin (LokmaGo to'laydi)", color = Cr.Muted, fontSize = 12.sp)
@@ -243,12 +244,13 @@ private fun HomeTab(vm: CourierViewModel, ui: CourierUi, onOpenEarnings: () -> U
         }
         if (ui.actives.isNotEmpty()) {
             item { BoardSummary(ui.actives.size, ui.maxActive, ui.totalEarningSom, ui.totalCollectSom) }
-            items(ui.actives, key = { orderKey(it) }) { a -> TaskCard(a, ui.routes[a.id], ui.myLoc, ui.busy, onPickup = { vm.pickup(orderKey(a)) }, onDeliver = { vm.deliver(orderKey(a)) }, onRelease = { vm.release(orderKey(a)) }) }
+            items(ui.activeList, key = { "a-" + orderKey(it) }) { a -> TaskCard(a, ui.routes[a.id], ui.myLoc, ui.busy, onPickup = { vm.pickup(orderKey(a)) }, onDeliver = { vm.deliver(orderKey(a)) }, onRelease = { vm.release(orderKey(a)) }) }
         }
         if (ui.onShift && ui.hasRoom) {
             item { Text(if (ui.actives.isEmpty()) "Yaqin atrofdagi buyurtmalar" else "Yana buyurtma olish mumkin (${ui.maxActive - ui.actives.size} ta joy)", color = Cr.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
-            if (ui.offers.isEmpty()) item { Empty("Hozircha buyurtma yo'q", "Restoran qabul qilgan buyurtma shu yerda chiqadi — bildirishnoma va ovoz bilan xabar beramiz") }
-            items(ui.offers, key = { it.id }) { o -> OfferCard(o, ui.busy) { vm.accept(o.id) } }
+            if (ui.freeOffers.isEmpty()) item { Empty("Hozircha buyurtma yo'q", "Restoran qabul qilgan buyurtma shu yerda chiqadi — bildirishnoma va ovoz bilan xabar beramiz") }
+            // Bir kalit ikki marta bo'lsa LazyColumn ILOVANI YIQITADI: qabul qilingan buyurtma faollarda va eski takliflar ro'yxatida bir onda bo'lishi mumkin
+            items(ui.freeOffers, key = { "o-" + it.id }) { o -> OfferCard(o, ui.busy) { vm.accept(o.id) } }
         } else if (!ui.onShift) item { Empty("Ish boshlang", "«Onlayn»ni yoqing — yaqin atrofdagi buyurtmalar shu yerda chiqadi") }
     }
 }
@@ -297,7 +299,7 @@ private fun DistrictsCard(all: List<CDistrictDto>, selected: List<String>, busy:
             title = { Text("Ish tumanlari", color = Cr.Text) },
             text = {
                 LazyColumn {
-                    items(all, key = { it.id }) { d ->
+                    items(all.distinctBy { it.id }, key = { it.id }) { d ->
                         Row(Modifier.fillMaxWidth().clickable { pick = if (d.id in pick) pick - d.id else pick + d.id }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                             Checkbox(d.id in pick, { checked -> pick = if (checked) pick + d.id else pick - d.id }, colors = CheckboxDefaults.colors(checkedColor = Cr.Orange, uncheckedColor = Cr.Muted))
                             Text(d.uz, fontSize = 15.sp, color = Cr.Text)
@@ -319,10 +321,10 @@ private fun OrdersTab(vm: CourierViewModel, ui: CourierUi) {
         item { CrSegment(listOf("Faol (${ui.actives.size})", "Tarix"), seg) { seg = it } }
         if (seg == 0) {
             if (ui.actives.isEmpty()) item { Empty("Faol buyurtma yo'q", "Qabul qilgan buyurtmangiz shu yerda ko'rinadi") }
-            items(ui.actives, key = { orderKey(it) }) { a -> TaskCard(a, ui.routes[a.id], ui.myLoc, ui.busy, onPickup = { vm.pickup(orderKey(a)) }, onDeliver = { vm.deliver(orderKey(a)) }, onRelease = { vm.release(orderKey(a)) }) }
+            items(ui.activeList, key = { "a-" + orderKey(it) }) { a -> TaskCard(a, ui.routes[a.id], ui.myLoc, ui.busy, onPickup = { vm.pickup(orderKey(a)) }, onDeliver = { vm.deliver(orderKey(a)) }, onRelease = { vm.release(orderKey(a)) }) }
         } else {
             if (ui.history.isEmpty()) item { Empty("Hali yetkazish yo'q", "Topshirgan buyurtmalaringiz shu yerda ko'rinadi") }
-            items(ui.history, key = { it.id }) { h ->
+            items(ui.history.distinctBy { it.id }, key = { it.id }) { h ->
                 CrCard {
                     Row { Text("#${h.orderCode} • ${h.restaurantName}", color = Cr.Text, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f)); if (LocalShowEarnings.current) Text(h.deliveryFee.som(), color = Cr.Orange, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp) }
                     Text(listOf(h.addressLabel, h.minutes?.let { "$it daq" }, h.deliveredAt?.take(16)?.replace('T', ' ')).filterNotNull().filter { it.isNotBlank() }.joinToString(" • "), color = Cr.Muted, fontSize = 12.sp)
@@ -356,7 +358,7 @@ private fun EarningsTab(ui: CourierUi) {
         }
         item { Text("To'lovlar tarixi", color = Cr.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         if (ui.history.isEmpty()) item { Text("Hali yetkazish yo'q", color = Cr.Muted, fontSize = 13.sp) }
-        items(ui.history.take(20), key = { "p-" + it.id }) { h ->
+        items(ui.history.distinctBy { it.id }.take(20), key = { "p-" + it.id }) { h ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, Cr.Line, RoundedCornerShape(14.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(h.deliveredAt?.take(16)?.replace('T', ' ').orEmpty(), color = Cr.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text("#${h.orderCode}", color = Cr.Muted, fontSize = 11.sp) }
                 if (LocalShowEarnings.current) Text(h.deliveryFee.som(), color = Cr.Text, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
@@ -388,6 +390,24 @@ private fun ProfileTab(vm: CourierViewModel, ui: CourierUi) {
         item { Text("Test bosgach ilovani yoping va telefonni bloklang — «Push ishlayapti ✓» kelishi kerak.", color = Cr.Muted, fontSize = 11.sp) }
         item { CrButton(if (ui.onShift) "Chiqishdan oldin ishni yakunlang" else "Restoran / Kuryer tanlash", filled = false, enabled = !ui.onShift) { vm.switchSide() } }
         item { CrButton("Chiqish", filled = false, danger = true, enabled = !ui.onShift) { vm.logout() } }
+        ui.lastCrash?.let { text -> item { CrashCard(text) } }
+    }
+}
+
+/** Oxirgi nosozlik: matnni nusxalab dasturchiga yuborish mumkin (serverga ham avtomatik yuboriladi). */
+@Composable
+private fun CrashCard(text: String) {
+    val ctx = LocalContext.current
+    CrCard {
+        Text("Oxirgi nosozlik (dasturchi uchun)", color = Cr.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Text(text.lineSequence().take(14).joinToString("\n"), color = Cr.Muted, fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
+        Spacer(Modifier.height(8.dp))
+        CrButton("Nusxa olish", filled = false) {
+            runCatching {
+                ctx.getSystemService(android.content.ClipboardManager::class.java)
+                    .setPrimaryClip(android.content.ClipData.newPlainText("LGO nosozlik", text))
+            }
+        }
     }
 }
 
