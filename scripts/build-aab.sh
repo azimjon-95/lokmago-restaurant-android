@@ -101,6 +101,12 @@ if [ -n "$AS" ]; then
 else echo "eslatma: apksigner topilmadi — APK imzosi tekshirilmadi"; fi
 mkdir -p "$T/apk"; unzip -q "$APK" 'classes*.dex' -d "$T/apk"
 grep -aq "https://$PROD_API_HOST" "$T"/apk/classes*.dex && echo "ok:   APK server: https://$PROD_API_HOST" || { echo "FAIL: APK ichida https://$PROD_API_HOST yo'q"; fail=1; }
+# R8: kuryer javob turlari saqlangan bo'lishi SHART. Aks holda Retrofit imzosi Continuation<Object> bo'lib qoladi va
+# «Qabul qilish»/«Taomni oldim» IllegalArgumentException beradi (2026-12-18 hodisasi). Qoida: app/proguard-rules.pro
+for t in CAcceptRes CPickupRes COfferDto CActiveDto; do
+  if grep -aq "Luz/lokmago/restaurant/courier/$t;" "$T"/apk/classes*.dex; then :; else echo "FAIL: APK ichida kuryer turi $t yo'q (R8 o'chirgan) — qabul qilish ishlamaydi"; fail=1; fi
+done
+[ "$fail" = 0 ] && echo "ok:   kuryer API javob turlari saqlangan (qabul qilish / taomni oldim)"
 [ "$fail" = 0 ] || die "Tekshiruvdan o'tmadi — bu fayllarni YUKLAMANG / tarqatmang"
 
 OUT="$ROOT/../LGO-Business-$VN-$VC.aab"; OUTAPK="$ROOT/../LGO-Business-$VN-$VC.apk"
