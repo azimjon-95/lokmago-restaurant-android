@@ -11,6 +11,9 @@ struct COffer: Decodable, Identifiable {
     let deliveryFee: Int64?; let isPaid: Bool?; let collectAmount: Int64?; let distanceM: Int?
     // LokmaGo qutisi: deliveryFee = KURYER haqi (eski server bu maydonlarni yubormaydi — hammasi ixtiyoriy)
     let kind: String?; let freeDelivery: Bool?
+    // Naqd: «Taomni oldim»da restoranga beriladigan taom puli (server 2026-12-18). Double — kasr kelsa ham ro'yxat buzilmasin
+    let payRestaurantSom: Double?
+    var payRestaurant: Int64 { Int64((payRestaurantSom ?? 0).rounded()) }
 }
 struct CItem: Decodable { let name: String?; let quantity: Int? }
 struct CActive: Decodable, Identifiable {
@@ -23,6 +26,9 @@ struct CActive: Decodable, Identifiable {
     // Jonli (server courierEta): mijoz ma'lumoti «Taomni oldim»gacha yopiq (customerHidden); etaMin — keyingi to'xtashgacha ~daqiqa
     let orderId: String?; let earningSom: Int64?; let customerHidden: Bool?; let etaMin: Int?; let distanceM: Int?
     let atRestaurant: Bool?; let nearCustomer: Bool?; let legToCustomerMin: Int?
+    // Naqd: restoranga beriladigan taom puli (taom olingach — berilgan)
+    let payRestaurantSom: Double?
+    var payRestaurant: Int64 { Int64((payRestaurantSom ?? 0).rounded()) }
     /// Bir nechta buyurtmada AYNAN shuni tanlash uchun (havola oqimida orderId yo'q → id).
     var key: String { (orderId?.isEmpty == false) ? orderId! : id }
     var earning: Int64 { (earningSom ?? 0) > 0 ? earningSom! : (deliveryFee ?? 0) }

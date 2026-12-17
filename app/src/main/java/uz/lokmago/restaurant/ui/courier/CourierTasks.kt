@@ -137,10 +137,17 @@ fun TaskCard(a: CActiveDto, route: CRouteDto?, me: CLoc?, busy: Boolean, onPicku
         if (a.note.isNotBlank()) Text("Izoh: ${a.note}", color = Cr.OrangeDark, fontSize = 13.sp, modifier = Modifier.padding(top = 4.dp))
         Spacer(Modifier.height(10.dp))
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Cr.OrangeSoft).padding(12.dp)) {
+            restaurantCashLine(a.payRestaurantSom, given = a.pickedUp)?.let {
+                Text(it, color = if (a.pickedUp) Cr.Muted else Cr.Green, fontSize = if (a.pickedUp) 13.sp else 15.sp, fontWeight = FontWeight.ExtraBold)
+            }
             Text(collectLine(a.isPaid, a.collectAmount, LocalShowCollect.current), color = Cr.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             if (a.freeDelivery && LocalShowEarnings.current) Text("Mijozga yetkazish tekin — haqingizni LokmaGo to'laydi", color = Cr.Muted, fontSize = 12.sp)
         }
         Spacer(Modifier.height(12.dp))
+        if (toRest && a.payRestaurantSom > 0) {
+            Text("Taomni olayotganda restoranga ${a.payRestaurantSom.som()} naqd bering, keyin «Taomni oldim»ni bosing", color = Cr.Text, fontSize = 13.sp,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
         if (toRest) CrButton("Taomni oldim", loading = busy, onClick = onPickup)
         else CrButton("Topshirdim", loading = busy, enabled = a.canDeliver, onClick = onDeliver)
         // Taom hali olinmagan bo'lsa buyurtmadan voz kechish mumkin (masalan, mashina buzildi) — buyurtma boshqa kuryerga o'tadi

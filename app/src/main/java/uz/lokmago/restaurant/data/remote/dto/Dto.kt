@@ -91,6 +91,7 @@ import uz.lokmago.restaurant.domain.*
         lng = addressLng,
         items = items.map { it.toDomain() },
         lokmaDelivers = lokmaCourier != null,
+        cashFromCourier = lokmaCourier?.cashFromCourierSom?.takeIf { it > 0 }?.roundToLong(),
         selfDelivery = selfDelivery,
         courier = lokmaCourier?.takeIf { it.assigned }?.let { CourierInfo(it.name.ifBlank { "Kuryer" }, it.phone.takeIf { p -> p.isNotBlank() }, it.etaMin, it.atRestaurant, !it.pickedUpAt.isNullOrBlank()) },
     )
@@ -99,6 +100,8 @@ import uz.lokmago.restaurant.domain.*
 @Serializable data class LokmaCourierDto(
     val assigned: Boolean = false, val name: String = "", val phone: String = "", val vehicle: String = "",
     val etaMin: Int? = null, val etaDistanceM: Int? = null, val atRestaurant: Boolean = false, val pickedUpAt: String? = null,
+    // Naqd: kuryer taomni olganda restoranga beradigan taom puli (so'm). Double — server kasr yuborsa ham ro'yxat buzilmasin
+    val cashFromCourierSom: Double? = null,
 )
 
 /** Oshxona AYNAN qaysi hajmni tayyorlashini bilsin: "Lorus Set (6 Kishilik Set)". */

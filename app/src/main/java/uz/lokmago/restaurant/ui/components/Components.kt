@@ -135,6 +135,7 @@ fun OrderCard(order: Order, modifier: Modifier = Modifier, highlight: Boolean = 
                 Text(order.payment.label, color = Lg.TextSecondary, fontSize = Dt.fontMeta)
             }
             order.courier?.let { CourierEtaLine(it) }
+            order.cashFromCourier?.let { CashFromCourierLine(it, order.status) }
             if (order.selfDelivery) SelfDeliveryLine()
         }
         if (!compact) Box(Modifier.fillMaxHeight().padding(end = 8.dp), contentAlignment = Alignment.CenterEnd) { LgIcon(R.drawable.ic_chevron_right, Lg.Blue.copy(alpha = 0.45f), 16.dp) }
@@ -147,6 +148,16 @@ fun SelfDeliveryLine(modifier: Modifier = Modifier) {
     Row(modifier.clip(RoundedCornerShape(8.dp)).background(Lg.Orange.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         LgIcon(R.drawable.ic_delivery, Lg.Orange, 14.dp)
         Text("O'zingiz yetkazib bering", color = Lg.Orange, fontSize = Dt.fontMeta, fontWeight = FontWeight.Bold)
+    }
+}
+
+/** Naqd, LokmaGo kuryeri: «Kuryer taomni olganda sizga beradi: 100 000 so'm» (olingach — «Kuryer sizga berdi»). */
+@Composable
+fun CashFromCourierLine(amount: Long, status: uz.lokmago.restaurant.domain.OrderStatus, modifier: Modifier = Modifier) {
+    val given = status == uz.lokmago.restaurant.domain.OrderStatus.DELIVERING || status == uz.lokmago.restaurant.domain.OrderStatus.DELIVERED
+    Row(modifier.clip(RoundedCornerShape(8.dp)).background(Lg.Green.copy(alpha = 0.12f)).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LgIcon(R.drawable.ic_cash, Lg.Green, 14.dp)
+        Text(if (given) "Kuryer sizga berdi: ${amount.som()} naqd" else "Kuryer taomni olganda beradi: ${amount.som()} naqd", color = Lg.Green, fontSize = Dt.fontMeta, fontWeight = FontWeight.Bold)
     }
 }
 

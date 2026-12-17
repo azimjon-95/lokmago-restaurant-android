@@ -17,6 +17,8 @@ import uz.lokmago.restaurant.data.remote.dto.OkDto
     val collectAmount: Som = 0, val paymentMethod: String = "", val distanceM: Num? = null,
     // LokmaGo qutisi: deliveryFee = KURYER haqi. Eski server maydonlarni yubormaydi — standart qiymatlar xavfsiz.
     val kind: String = "", val earningSom: Som = 0, val freeDelivery: Boolean = false, val itemsCount: Num = 0,
+    // Naqd: «Taomni oldim»da restoranga beriladigan taom puli (server 2026-12-18). Eski server yubormaydi — 0
+    val payRestaurantSom: Som = 0,
 )
 @Serializable data class CItem(val name: String = "", val quantity: Num = 0)
 @Serializable data class CActiveDto(
@@ -28,6 +30,8 @@ import uz.lokmago.restaurant.data.remote.dto.OkDto
     // Bosqichlar (LokmaGo qutisi): to_restaurant → «Taomni oldim» → to_customer → «Topshirdim». Havola oqimida: darhol to_customer.
     val kind: String = "", val stage: String = "", val pickedUp: Boolean = false, val canPickup: Boolean = false, val canDeliver: Boolean = true,
     val earningSom: Som = 0, val freeDelivery: Boolean = false,
+    // Naqd: restoranga beriladigan taom puli; restaurantPaid — «Taomni oldim» bosilgan, berildi
+    val payRestaurantSom: Som = 0, val restaurantPaid: Boolean = false,
     // Jonli (server courierEta): mijoz ma'lumoti «Taomni oldim»gacha yopiq (customerHidden), etaMin — keyingi to'xtashgacha ~daqiqa
     val customerHidden: Boolean = false, val etaMin: Num? = null, val distanceM: Num? = null, val atRestaurant: Boolean = false, val nearCustomer: Boolean = false,
     val legToCustomerMin: Num? = null, val legToCustomerM: Num? = null,

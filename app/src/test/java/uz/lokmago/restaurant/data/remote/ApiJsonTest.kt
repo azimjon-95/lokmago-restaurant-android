@@ -96,4 +96,24 @@ class ApiJsonTest {
         assertEquals(true, ApiJson.decodeFromString<uz.lokmago.restaurant.courier.CBoardDto>("""{"orders":[],"earningsHidden":true}""").earningsHidden)
         assertEquals(false, ApiJson.decodeFromString<uz.lokmago.restaurant.courier.CBoardDto>("""{"orders":[]}""").earningsHidden)
     }
+
+    @Test fun `cash LokmaGo order - restaurant sees cash from courier, courier sees cash for restaurant`() {
+        // Restoran: kuryer taomni olganda beradi (kasr kelsa ham ro'yxat buzilmaydi)
+        val r = ApiJson.decodeFromString<OrderDto>("""{"_id":"c1","status":"ready","fulfillment":"delivery","paymentMethod":"cash","lokmaCourier":{"assigned":true,"name":"Ali","cashFromCourierSom":100000.4}}""").toDomain()
+        assertEquals(100000L, r.cashFromCourier)
+        val card = ApiJson.decodeFromString<OrderDto>("""{"_id":"c2","status":"ready","fulfillment":"delivery","lokmaCourier":{"assigned":true,"cashFromCourierSom":null}}""").toDomain()
+        assertNull(card.cashFromCourier)
+        val old = ApiJson.decodeFromString<OrderDto>("""{"_id":"c3","status":"ready","fulfillment":"delivery","lokmaCourier":{"assigned":true}}""").toDomain()
+        assertNull(old.cashFromCourier)                                // eski server — yozuv chiqmaydi
+        // Kuryer: taklif va faol buyurtmada «Restoranga berasiz»
+        val offer = ApiJson.decodeFromString<uz.lokmago.restaurant.courier.COfferDto>("""{"id":"o1","payRestaurantSom":100000,"collectAmount":120000}""")
+        assertEquals(100000L, offer.payRestaurantSom)
+        val active = ApiJson.decodeFromString<uz.lokmago.restaurant.courier.CActiveDto>("""{"id":"a1","pickedUp":true,"payRestaurantSom":100000.5,"restaurantPaid":true}""")
+        assertEquals(100001L, active.payRestaurantSom)
+        assertEquals(true, active.restaurantPaid)
+        assertEquals(0L, ApiJson.decodeFromString<uz.lokmago.restaurant.courier.COfferDto>("""{"id":"o2"}""").payRestaurantSom)
+        assertEquals("Restoranga berasiz: 100 000 so'm naqd (taom puli)", uz.lokmago.restaurant.ui.courier.restaurantCashLine(100000, given = false))
+        assertEquals("Restoranga berildi: 100 000 so'm", uz.lokmago.restaurant.ui.courier.restaurantCashLine(100000, given = true))
+        assertNull(uz.lokmago.restaurant.ui.courier.restaurantCashLine(0, given = false))
+    }
 }

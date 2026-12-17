@@ -227,6 +227,7 @@ struct OfferModalView: View {
                         Text(som(o.deliveryFee ?? 0)).font(.system(size: 24, weight: .heavy)).foregroundStyle(Cr.orange)
                         if o.freeDelivery == true { Text("Mijozga yetkazish tekin (LokmaGo to'laydi)").font(.system(size: 12)).foregroundStyle(Cr.muted) }
                     }
+                    if let line = restaurantCashLine(o.payRestaurant, given: false) { Text(line).font(.system(size: 14, weight: .bold)).foregroundStyle(Cr.green) }
                     Text(collectLine(o.isPaid, o.collectAmount, paidText: "To'langan — mijozdan pul olinmaydi")).font(.system(size: 13)).foregroundStyle(Cr.text)
                 }.frame(maxWidth: .infinity, alignment: .leading).padding(14).background(Cr.orangeSoft, in: RoundedRectangle(cornerRadius: 14))
             }.padding(18).background(Color.white, in: RoundedRectangle(cornerRadius: 24))
@@ -577,9 +578,16 @@ struct TaskCard: View {
             ForEach(Array((a.items ?? []).enumerated()), id: \.offset) { _, i in Text("• \(i.quantity ?? 0)× " + (i.name ?? "")).font(.system(size: 14)).foregroundStyle(Cr.text) }.padding(.top, 12)
             if let n = a.note, !n.isEmpty { Text("Izoh: " + n).font(.system(size: 13)).foregroundStyle(Cr.orangeDark).padding(.top, 4) }
             VStack(alignment: .leading, spacing: 2) {
+                if let line = restaurantCashLine(a.payRestaurant, given: a.pickedUp == true) {
+                    Text(line).font(.system(size: a.pickedUp == true ? 13 : 15, weight: .heavy)).foregroundStyle(a.pickedUp == true ? Cr.muted : Cr.green)
+                }
                 Text(collectLine(a.isPaid, a.collectAmount, paidText: "To'langan — mijozdan pul olinmaydi")).font(.system(size: 14, weight: .bold)).foregroundStyle(Cr.text)
                 if a.freeDelivery == true && courier.showEarnings { Text("Mijozga yetkazish tekin — haqingizni LokmaGo to'laydi").font(.system(size: 12)).foregroundStyle(Cr.muted) }
             }.frame(maxWidth: .infinity, alignment: .leading).padding(12).background(Cr.orangeSoft, in: RoundedRectangle(cornerRadius: 14)).padding(.top, 10)
+            if toRest && a.payRestaurant > 0 {
+                Text("Taomni olayotganda restoranga \(som(a.payRestaurant)) naqd bering, keyin «Taomni oldim»ni bosing").font(.system(size: 13)).foregroundStyle(Cr.text)
+                    .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 12)
+            }
             if toRest { CrButton(title: "Taomni oldim", loading: courier.busy) { Task { await courier.pickup(a.key) } }.padding(.top, 12) }
             else { CrButton(title: "Topshirdim", loading: courier.busy, enabled: a.canDeliver ?? true) { Task { await courier.deliver(a.key) } }.padding(.top, 12) }
             // Taom olinmagan bo'lsa buyurtmadan voz kechish mumkin — buyurtma boshqa kuryerga o'tadi
@@ -625,6 +633,12 @@ struct MiniMapView: View {
 }
 
 /// Mijozdan olinadigan JAMI naqd summa (yetkazish puli ajratilmaydi). Admin summani yashirgan bo'lsa server 0 yuboradi — faqat «naqd olinadi» yoziladi.
+/// Naqd: kuryer taomni olayotganda restoranga TAOM pulini beradi (server 2026-12-18). nil — karta yoki eski buyurtma.
+func restaurantCashLine(_ amount: Int64, given: Bool) -> String? {
+    if amount <= 0 { return nil }
+    return given ? "Restoranga berildi: \(som(amount))" : "Restoranga berasiz: \(som(amount)) naqd (taom puli)"
+}
+
 func collectLine(_ paid: Bool?, _ amount: Int64?, paidText: String) -> String {
     if paid == true { return paidText }
     if let a = amount, a > 0 { return "Mijozdan olinadi: \(som(a))" }

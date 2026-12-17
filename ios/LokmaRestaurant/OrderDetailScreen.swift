@@ -70,6 +70,12 @@ struct OrderDetailScreen: View {
                     Text("Mijozga yetkazish tekin (bepul yetkazish chegarasidan oshdi). LokmaGo kuryeri kelmaydi — buyurtmani o'zingiz yetkazib bering.").font(.system(size: 13)).foregroundStyle(Dt.textSecondary)
                 }
             }
+            if let cash = o.cashFromCourier {
+                SectionCard {
+                    CashFromCourierLine(amount: cash, status: o.status)
+                    Text("Mijoz naqd to'laydi: LokmaGo kuryeri taom pulini sizga taomni olayotganda beradi. LokmaGo ulushi balansingizda qarz bo'lib yoziladi.").font(.system(size: 13)).foregroundStyle(Dt.textSecondary)
+                }
+            }
             if let c = o.courier {
                 SectionCard {
                     Text("LokmaGo kuryeri").font(.system(size: 12)).foregroundStyle(Dt.textSecondary)

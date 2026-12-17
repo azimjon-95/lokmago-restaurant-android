@@ -141,6 +141,7 @@ internal fun OfferPanel(o: COfferDto, busy: Boolean, waiting: Int, error: String
                         Text(o.deliveryFee.som(), color = Cr.Orange, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
                         if (o.freeDelivery) Text("Mijozga yetkazish tekin (LokmaGo to'laydi)", color = Cr.Muted, fontSize = 12.sp)
                     }
+                    restaurantCashLine(o.payRestaurantSom, given = false)?.let { Text(it, color = Cr.Green, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                     Text(collectLine(o.isPaid, o.collectAmount, LocalShowCollect.current), color = Cr.Text, fontSize = 13.sp)
                 }
             }

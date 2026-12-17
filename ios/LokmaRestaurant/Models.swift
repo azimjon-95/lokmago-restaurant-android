@@ -45,6 +45,8 @@ private struct Customer: Decodable { let name: String?; let phone: String? }
 /// `lokmaCourier` — LokmaGo kuryeri; `etaMin`: nil = noma'lum, 0 = restoranda; `pickedUpAt` bo'lsa taom olingan.
 struct CourierInfo: Decodable {
     let assigned: Bool?; let name: String?; let phone: String?; let etaMin: Int?; let atRestaurant: Bool?; let pickedUpAt: String?
+    /// Naqd: kuryer taomni olganda restoranga beradigan taom puli (so'm). nil — karta yoki eski model.
+    let cashFromCourierSom: Double?
     var who: String { (name ?? "").isEmpty ? "Kuryer" : name! }
     var label: String {
         if pickedUpAt != nil { return "\(who) taomni oldi — mijozga yo'lda" }
@@ -70,6 +72,8 @@ struct RestaurantOrder: Decodable, Identifiable {
     let lokmaDelivers: Bool
     /// Bepul yetkazish chegarasidan oshdi: LokmaGo kuryeri kelmaydi — restoranning o'zi yetkazadi (server: selfDelivery).
     let selfDelivery: Bool
+    /// Naqd, LokmaGo kuryeri: kuryer taomni olganda restoranga beradigan taom puli. LokmaGo ulushi restoran balansida qarz.
+    let cashFromCourier: Int64?
 
     enum CodingKeys: String, CodingKey {
         case id = "_id", dailyNumber, status, createdAt, fulfillment, paymentMethod, subtotal, deliveryFee, total
@@ -102,6 +106,7 @@ struct RestaurantOrder: Decodable, Identifiable {
         let lc = (try? c.decodeIfPresent(CourierInfo.self, forKey: .lokmaCourier)) ?? nil
         courier = lc.flatMap { $0.assigned == true ? $0 : nil }
         lokmaDelivers = lc != nil
+        cashFromCourier = lc?.cashFromCourierSom.flatMap { $0 > 0 ? Int64($0.rounded()) : nil }
         selfDelivery = ((try? c.decodeIfPresent(Bool.self, forKey: .selfDelivery)) ?? nil) ?? false
         comment = ((try? c.decodeIfPresent(String.self, forKey: .comment)) ?? nil).flatMap { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         let ratedIso = ((try? c.decodeIfPresent(String.self, forKey: .ratedAt)) ?? nil) ?? ""

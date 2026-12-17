@@ -150,6 +150,13 @@ fun OrderDetailScreen(onBack: () -> Unit, vm: OrderDetailViewModel = hiltViewMod
                         Spacer(Modifier.height(6.dp))
                         Text("Mijozga yetkazish tekin (bepul yetkazish chegarasidan oshdi). LokmaGo kuryeri kelmaydi — buyurtmani o'zingiz yetkazib bering.", color = Lg.TextSecondary, fontSize = 13.sp)
                     }
+                    o.cashFromCourier?.let { cash ->
+                        SectionCard(bg = Lg.Green.copy(alpha = 0.08f)) {
+                            CashFromCourierLine(cash, o.status)
+                            Spacer(Modifier.height(6.dp))
+                            Text("Mijoz naqd to'laydi: LokmaGo kuryeri taom pulini sizga taomni olayotganda beradi. LokmaGo ulushi balansingizda qarz bo'lib yoziladi.", color = Lg.TextSecondary, fontSize = 13.sp)
+                        }
+                    }
                     o.courier?.let { c ->
                         SectionCard {
                             Text("LokmaGo kuryeri", color = Lg.TextSecondary, fontSize = 12.sp)

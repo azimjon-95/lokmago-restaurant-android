@@ -67,6 +67,18 @@ struct BellButton: View {
 }
 
 /// «Kuryer Ali ~6 daqiqada yetib keladi» — restoran kuryerni kutib oshxonani muvofiqlashtiradi. Yo'lda = ko'k, restoranda/olingan = yashil.
+/// Naqd, LokmaGo kuryeri: «Kuryer taomni olganda beradi: 100 000 so'm» (olingach — «Kuryer sizga berdi»).
+struct CashFromCourierLine: View {
+    let amount: Int64; let status: String
+    var body: some View {
+        let given = status == "delivering" || status == "delivered"
+        HStack(spacing: 6) {
+            LgIcon(name: "ic_cash", color: Dt.green, size: 14)
+            Text((given ? "Kuryer sizga berdi: " : "Kuryer taomni olganda beradi: ") + som(amount) + " naqd").font(.system(size: Dt.fontMeta, weight: .bold)).foregroundStyle(Dt.green)
+        }.padding(.horizontal, 8).padding(.vertical, 4).background(Dt.green.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
 struct CourierEtaLine: View {
     let c: CourierInfo
     var body: some View {
@@ -116,6 +128,7 @@ struct OrderRow: View {
                     }
                 }
                 if let c = order.courier { CourierEtaLine(c: c) }
+                if let cash = order.cashFromCourier { CashFromCourierLine(amount: cash, status: order.status) }
                 if order.selfDelivery { SelfDeliveryLine() }
             }
             .padding(.horizontal, Dt.spaceCardPad).padding(.vertical, 12)
