@@ -35,6 +35,8 @@ import uz.lokmago.restaurant.data.remote.dto.OkDto
     // Jonli (server courierEta): mijoz ma'lumoti «Taomni oldim»gacha yopiq (customerHidden), etaMin — keyingi to'xtashgacha ~daqiqa
     val customerHidden: Boolean = false, val etaMin: Num? = null, val distanceM: Num? = null, val atRestaurant: Boolean = false, val nearCustomer: Boolean = false,
     val legToCustomerMin: Num? = null, val legToCustomerM: Num? = null,
+    // Restoran holati (server: accepted | preparing | ready | delivering) — banner «Taom tayyorlanmoqda» → «Tayyor». Eski server yubormaydi — bo'sh
+    val status: String = "", val readyAt: String? = null, val acceptedAt: String? = null,
 )
 @Serializable data class CLoc(val lat: Double = 0.0, val lng: Double = 0.0)
 @Serializable data class CBoardDto(val orders: List<CActiveDto> = emptyList(), val maxActive: Num = 3, val totalEarningSom: Som = 0, val totalCollectSom: Som = 0, val location: CLoc? = null, val earningsHidden: Boolean = false, val collectHidden: Boolean = false)

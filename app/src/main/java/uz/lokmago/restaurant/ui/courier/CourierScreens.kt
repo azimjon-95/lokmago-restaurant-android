@@ -244,7 +244,7 @@ private fun HomeTab(vm: CourierViewModel, ui: CourierUi, onOpenEarnings: () -> U
         }
         if (ui.actives.isNotEmpty()) {
             item { BoardSummary(ui.actives.size, ui.maxActive, ui.totalEarningSom, ui.totalCollectSom) }
-            items(ui.activeList, key = { "a-" + orderKey(it) }) { a -> TaskCard(a, ui.routes[a.id], ui.myLoc, ui.busy, onPickup = { vm.pickup(orderKey(a)) }, onDeliver = { vm.deliver(orderKey(a)) }, onRelease = { vm.release(orderKey(a)) }) }
+            item(key = "board") { ActiveBoard(ui.activeList, ui.routes, ui.myLoc, ui.busy, onPickup = { vm.pickup(orderKey(it)) }, onDeliver = { vm.deliver(orderKey(it)) }, onRelease = { vm.release(orderKey(it)) }) }
         }
         if (ui.onShift && ui.hasRoom) {
             item { Text(if (ui.actives.isEmpty()) "Yaqin atrofdagi buyurtmalar" else "Yana buyurtma olish mumkin (${ui.maxActive - ui.actives.size} ta joy)", color = Cr.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
@@ -321,7 +321,7 @@ private fun OrdersTab(vm: CourierViewModel, ui: CourierUi) {
         item { CrSegment(listOf("Faol (${ui.actives.size})", "Tarix"), seg) { seg = it } }
         if (seg == 0) {
             if (ui.actives.isEmpty()) item { Empty("Faol buyurtma yo'q", "Qabul qilgan buyurtmangiz shu yerda ko'rinadi") }
-            items(ui.activeList, key = { "a-" + orderKey(it) }) { a -> TaskCard(a, ui.routes[a.id], ui.myLoc, ui.busy, onPickup = { vm.pickup(orderKey(a)) }, onDeliver = { vm.deliver(orderKey(a)) }, onRelease = { vm.release(orderKey(a)) }) }
+            item(key = "board") { ActiveBoard(ui.activeList, ui.routes, ui.myLoc, ui.busy, onPickup = { vm.pickup(orderKey(it)) }, onDeliver = { vm.deliver(orderKey(it)) }, onRelease = { vm.release(orderKey(it)) }) }
         } else {
             if (ui.history.isEmpty()) item { Empty("Hali yetkazish yo'q", "Topshirgan buyurtmalaringiz shu yerda ko'rinadi") }
             items(ui.history.distinctBy { it.id }, key = { it.id }) { h ->

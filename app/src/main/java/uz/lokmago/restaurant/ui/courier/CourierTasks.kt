@@ -2,7 +2,6 @@ package uz.lokmago.restaurant.ui.courier
 
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -17,12 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -36,7 +30,7 @@ import uz.lokmago.restaurant.util.som
  * KURYER VAZIFA KARTALARI (1…3 buyurtma bir vaqtda).
  *  • Har karta: bosqich (restoranga / mijozga) + «~N daq» + daromad + mini-xarita (yo'l chizig'i) + navigator + katta tugma.
  *  • Mijoz ma'lumoti (ism, telefon, aniq manzil) «Taomni oldim»gacha YOPIQ — server ham yubormaydi (customerHidden).
- *  • Xarita kutubxonasiz: Canvas (restoran · mijoz · siz · yo'l). Haqiqiy navigatsiya — Google Maps / Yandex Navigator'ga o'tkaziladi.
+ *  • Xarita: OSM plitkalari + yo'l chizig'i (CourierMap.kt). Burilish-burilish navigatsiya — Google Maps / Yandex Navigator'ga o'tkaziladi.
  */
 
 private fun etaText(min: Int?, atPlace: Boolean, place: String) = when { atPlace -> "$place yonida"; min == null -> "$place: …"; else -> "~$min daq" }
@@ -82,6 +76,9 @@ fun TaskCard(a: CActiveDto, route: CRouteDto?, me: CLoc?, busy: Boolean, onPicku
     val toRest = a.canPickup
     val earning = if (a.earningSom > 0) a.earningSom else a.deliveryFee
     CrCard(border = true) {
+        // 0) BOSQICH BANNERI: taom tayyorlanmoqda → tayyor, tez olib keling → (taom olingach, kattalashadi) mijozga yo'l + manzil
+        StageBanner(a, a.etaMin ?: route?.durationMin)
+        Spacer(Modifier.height(12.dp))
         // 1) sarlavha: kod · bosqich · ETA · daromad
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -100,8 +97,11 @@ fun TaskCard(a: CActiveDto, route: CRouteDto?, me: CLoc?, busy: Boolean, onPicku
             }
         }
         Spacer(Modifier.height(12.dp))
-        // 2) mini-xarita
-        MiniMap(a, route, me)
+        // 2) xarita: haqiqiy ko'cha xaritasi + navigator yo'l chizig'i (taom olingach kattaroq)
+        val rest = if (a.restaurantLat != null && a.restaurantLng != null) CLoc(a.restaurantLat, a.restaurantLng) else null
+        val cust = if (!a.customerHidden && a.lat != null && a.lng != null) CLoc(a.lat, a.lng) else null
+        val line = route?.points?.filter { it.size >= 2 }?.map { CLoc(it[0], it[1]) }.orEmpty()
+        CourierMap(me, rest, cust, line, toRestaurant = toRest, height = if (toRest) 170.dp else 260.dp)
         Spacer(Modifier.height(10.dp))
         // 3) navigator (joriy to'xtash joyiga)
         val tLat = if (toRest) a.restaurantLat else a.lat
@@ -112,8 +112,7 @@ fun TaskCard(a: CActiveDto, route: CRouteDto?, me: CLoc?, busy: Boolean, onPicku
                 Pill("Navigator", R.drawable.ic_map) { openNav(ctx, tLat, tLng, tLabel) }
                 Pill("Yandex", R.drawable.ic_map) { openNav(ctx, tLat, tLng, tLabel, yandex = true) }
             }
-            val phone = if (toRest) a.restaurantPhone else a.customerPhone
-            if (phone.isNotBlank()) Pill("Qo'ng'iroq", R.drawable.ic_phone) { dial(ctx, phone) }
+            if (toRest && a.restaurantPhone.isNotBlank()) Pill("Restoran", R.drawable.ic_phone) { dial(ctx, a.restaurantPhone) }
         }
         Spacer(Modifier.height(14.dp))
         // 4) ikki to'xtash joyi
@@ -122,14 +121,10 @@ fun TaskCard(a: CActiveDto, route: CRouteDto?, me: CLoc?, busy: Boolean, onPicku
         if (a.customerHidden) {
             Stop(Cr.Orange, "Mijoz", "Tuman: ${a.addressLabel.ifBlank { "—" }}", "Ism, telefon va aniq manzil «Taomni oldim»dan keyin ochiladi" + (a.legToCustomerMin?.let { " • restorandan mijozgacha ~$it daq" } ?: ""), current = false, done = false)
         } else {
-            Stop(Cr.Orange, "Mijoz", a.customerName.ifBlank { "Mijoz" }, listOf(a.addressLabel, a.addressNote).filter { it.isNotBlank() }.joinToString(" • "), current = true, done = false)
-            if (a.customerPhone.isNotBlank()) {
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Cr.GreenSoft).clickable { dial(ctx, a.customerPhone) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LgIcon(R.drawable.ic_phone, Cr.Green, 22.dp); Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f)) { Text(a.customerPhone, color = Cr.Text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold); Text("Bosing — mijozga qo'ng'iroq", color = Cr.Muted, fontSize = 12.sp) }
-                }
-            }
+            Stop(Cr.Orange, "Mijoz", a.customerName.ifBlank { "Mijoz" }, fullAddress(a), current = true, done = false)
+            Spacer(Modifier.height(12.dp))
+            // Pastki boshqaruv: qo'ng'iroq · Telegram · yo'l
+            ContactBar(a, onNavigate = { openNav(ctx, a.lat, a.lng, a.customerName.ifBlank { "Mijoz" }) })
         }
         // 5) taom + pul
         Spacer(Modifier.height(12.dp))
@@ -187,48 +182,3 @@ private fun distText(m: Int) = if (m < 950) "${(m / 10) * 10} m" else String.for
     Row(Modifier.clip(RoundedCornerShape(12.dp)).background(Cr.OrangeSoft).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         LgIcon(icon, Cr.Orange, 18.dp); Spacer(Modifier.width(6.dp)); Text(text, color = Cr.Orange, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
     }
-
-/**
- * Mini-xarita (kutubxonasiz): yo'l chizig'i + nuqtalar. Koordinatalar equirektangulyar proyeksiya (shahar masshtabida aniq yetarli).
- * Mijoz nuqtasi faqat taom olingach (server koordinatani oldin bermaydi).
- */
-@Composable
-private fun MiniMap(a: CActiveDto, route: CRouteDto?, me: CLoc?) {
-    val rest = if (a.restaurantLat != null && a.restaurantLng != null) CLoc(a.restaurantLat, a.restaurantLng) else null
-    val cust = if (!a.customerHidden && a.lat != null && a.lng != null) CLoc(a.lat, a.lng) else null
-    val line = route?.points?.filter { it.size >= 2 }?.map { CLoc(it[0], it[1]) }.orEmpty()
-    val all = listOfNotNull(rest, cust, me) + line
-    Box(Modifier.fillMaxWidth().height(150.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFFEEF1F4))) {
-        if (all.size < 2) Text("Xarita: joylashuv aniqlanmoqda…", color = Cr.Muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
-        else Canvas(Modifier.fillMaxSize()) {
-            val pad = 28.dp.toPx()
-            val minLat = all.minOf { it.lat }; val maxLat = all.maxOf { it.lat }; val minLng = all.minOf { it.lng }; val maxLng = all.maxOf { it.lng }
-            val cosLat = Math.cos(Math.toRadians((minLat + maxLat) / 2)).coerceAtLeast(0.2)
-            val w = ((maxLng - minLng) * cosLat).coerceAtLeast(1e-5); val h = (maxLat - minLat).coerceAtLeast(1e-5)
-            val scale = minOf((size.width - 2 * pad) / w, (size.height - 2 * pad) / h).toFloat()
-            val ox = (size.width - (w * scale).toFloat()) / 2; val oy = (size.height - (h * scale).toFloat()) / 2
-            fun pt(p: CLoc) = Offset(ox + ((p.lng - minLng) * cosLat * scale).toFloat(), oy + ((maxLat - p.lat) * scale).toFloat())
-            // tarmoq (ko'cha) hissi uchun yengil to'r
-            val grid = Color(0xFFE2E6EB)
-            var gx = 0f; while (gx < size.width) { drawLine(grid, Offset(gx, 0f), Offset(gx, size.height), 1.dp.toPx()); gx += 36.dp.toPx() }
-            var gy = 0f; while (gy < size.height) { drawLine(grid, Offset(0f, gy), Offset(size.width, gy), 1.dp.toPx()); gy += 36.dp.toPx() }
-            val pts = if (line.size >= 2) line else listOfNotNull(me, if (a.canPickup) rest else cust)
-            if (pts.size >= 2) {
-                val path = Path().apply { pts.forEachIndexed { i, p -> val o = pt(p); if (i == 0) moveTo(o.x, o.y) else lineTo(o.x, o.y) } }
-                drawPath(path, Color.White, style = Stroke(width = 9.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawPath(path, Cr.Orange, style = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-            }
-            fun dot(p: CLoc?, c: Color, r: Float) { if (p == null) return; val o = pt(p); drawCircle(Color.White, r + 3.dp.toPx(), o); drawCircle(c, r, o) }
-            dot(rest, Cr.Green, 8.dp.toPx())
-            dot(cust, Cr.Red, 8.dp.toPx())
-            dot(me, Color(0xFF2563EB), 7.dp.toPx())
-        }
-        Row(Modifier.align(Alignment.BottomStart).padding(8.dp).clip(RoundedCornerShape(8.dp)).background(Color.White.copy(alpha = 0.9f)).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Legend(Color(0xFF2563EB), "Siz"); Legend(Cr.Green, "Restoran"); if (cust != null) Legend(Cr.Red, "Mijoz")
-        }
-    }
-}
-
-@Composable private fun Legend(c: Color, t: String) = Row(verticalAlignment = Alignment.CenterVertically) {
-    Box(Modifier.size(8.dp).clip(CircleShape).background(c)); Spacer(Modifier.width(4.dp)); Text(t, color = Cr.Text, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-}

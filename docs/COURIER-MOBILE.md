@@ -42,3 +42,13 @@ Server: `lakmago-server` `docs/COURIER-APP.md`. Admin panelda akkaunt yaratiladi
 * **Bloklangan ekran / boshqa ilova ustida** (Android): qo'ng'iroqqa o'xshash tepadagi bildirishnoma, ikki tugma: **Ovozni o'chirish** va **Ilovaga kirish** (alarm kategoriyasi — «Bezovta qilmang»dan o'tishi mumkin). iPhone: **Ilovaga kirish** va **Qabul qilish**.
 * **Aqlli ovoz** (`AlertAttention`, Android'da 46 test): ilovaga kirdingiz → melodiya JUDA past (18%), tafsilotni ochdingiz → yanada past (8%), tafsilotdan hech narsa qilmay chiqdingiz → ~6 s dan keyin ko'tariladi (45%),
   ilovada 20 s tegmadingiz → 45%, ilovadan chiqdingiz/bloklandi → 3 s dan keyin to'liq. Hamma o'tish yumshoq; tebranish faqat ilova ko'rinmaganda. iPhone'da ilova fonda ovoz chalolmaydi — u yerda push (server takrorlaydi).
+
+## Kuryer vazifa ekrani (2026-12-18)
+
+- **Bosqich banneri** (`CourierBoard.kt → StageBanner`): server `status` bo'yicha — `accepted/preparing` → «Taom tayyorlanmoqda», `ready` → «Tayyor — tez taomni olib keling!»,
+  «Taomni oldim»dan keyin banner kattalashadi: «Mijozga yetkazing · ~N daq» + mijozning to'liq manzili. Mantiq: `CourierLogic.kt → stageOf` (JVM testi bor).
+- **Xarita** (`CourierMap.kt`): OpenStreetMap plitkalari Coil bilan, ustida serverning `route` yo'l chizig'i va nuqtalar. Yangi kutubxona kerak emas.
+  Plitka havolasi bitta joyda — `tileUrl()`. OSM ommaviy serveri og'ir yuk uchun mo'ljallanmagan: kuryerlar ko'paysa MapTiler / Stadia / Yandex'ga almashtiring.
+- **Pastki boshqaruv** (`ContactBar`, faqat taom olingach — server mijoz ma'lumotini oldin bermaydi): qo'ng'iroq · Telegram (`tg://resolve?phone=`, bo'lmasa `t.me/+`) · yo'l.
+- **Bir nechta buyurtma** (`ActiveBoard`): har buyurtma uchun «oyna» tugmasi (`#kod · restoran` + bosqich rangi); tanlangani to'liq ko'rinadi.
+- Tekshiruv: `tools/kotlin-check/run.sh` (CourierLogicTest). UI (Compose) faqat `./gradlew assembleDebug`da kompilyatsiya qilinadi.
