@@ -69,7 +69,7 @@ fun CourierRoot(vm: CourierViewModel = hiltViewModel()) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
             Box(Modifier.weight(1f)) {
               androidx.compose.runtime.CompositionLocalProvider(LocalShowEarnings provides !ui.earningsHidden, LocalShowCollect provides !ui.collectHidden) {
-                when (tab) { 0 -> HomeTab(vm, ui, onOpenEarnings = { tab = 2 }, missingPerms = missing, onPerms = { gate = true }); 1 -> OrdersTab(vm, ui); 2 -> EarningsTab(ui); else -> ProfileTab(vm, ui) }
+                when (tab) { 0 -> HomeTab(vm, ui, onOpenEarnings = { tab = 2 }, missingPerms = missing, onPerms = { gate = true }, onAccepted = { tab = 1 }); 1 -> OrdersTab(vm, ui); 2 -> EarningsTab(ui); else -> ProfileTab(vm, ui) }
               }
             }
             BottomBar(tab, ui.offers.size + ui.actives.size) { tab = it }
@@ -168,7 +168,7 @@ private fun StopRow(color: Color, title: String, address: String, trailing: Stri
 }
 
 @Composable
-private fun HomeTab(vm: CourierViewModel, ui: CourierUi, onOpenEarnings: () -> Unit, missingPerms: Int = 0, onPerms: () -> Unit = {}) {
+private fun HomeTab(vm: CourierViewModel, ui: CourierUi, onOpenEarnings: () -> Unit, missingPerms: Int = 0, onPerms: () -> Unit = {}, onAccepted: () -> Unit = {}) {
     val me by vm.me.collectAsStateWithLifecycle()
     val accuracy by CourierLiveState.accuracyM.collectAsStateWithLifecycle()
     val linked by CourierLiveState.connected.collectAsStateWithLifecycle()
@@ -250,7 +250,7 @@ private fun HomeTab(vm: CourierViewModel, ui: CourierUi, onOpenEarnings: () -> U
             item { Text(if (ui.actives.isEmpty()) "Yaqin atrofdagi buyurtmalar" else "Yana buyurtma olish mumkin (${ui.maxActive - ui.actives.size} ta joy)", color = Cr.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
             if (ui.freeOffers.isEmpty()) item { Empty("Hozircha buyurtma yo'q", "Restoran qabul qilgan buyurtma shu yerda chiqadi — bildirishnoma va ovoz bilan xabar beramiz") }
             // Bir kalit ikki marta bo'lsa LazyColumn ILOVANI YIQITADI: qabul qilingan buyurtma faollarda va eski takliflar ro'yxatida bir onda bo'lishi mumkin
-            items(ui.freeOffers, key = { "o-" + it.id }) { o -> OfferCard(o, ui.busy) { vm.accept(o.id) } }
+            items(ui.freeOffers, key = { "o-" + it.id }) { o -> OfferCard(o, ui.busy) { vm.accept(o.id, onAccepted) } }
         } else if (!ui.onShift) item { Empty("Ish boshlang", "«Onlayn»ni yoqing — yaqin atrofdagi buyurtmalar shu yerda chiqadi") }
     }
 }
