@@ -356,12 +356,55 @@ private fun EarningsTab(ui: CourierUi) {
             }
             Text("Ish vaqti: ${minutes(p?.workedMinutes ?: 0)} • ${p?.shifts ?: 0} smena", color = Cr.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
         }
+        // Tanlangan davr (Bugun / Hafta / Oy): nechta yetkazildi, yetkazish puli, naqd va karta ALOHIDA (taom puli kirmaydi)
+        item {
+            val pt = ui.periods?.let { when (seg) { 0 -> it.today; 1 -> it.week; else -> it.month } }
+            CrCard {
+                Text("Yetkazib berish hisoboti", color = Cr.Muted, fontSize = 12.sp)
+                Text("${pt?.deliveries ?: 0} ta buyurtma" + if ((pt?.freeCount ?: 0) > 0) " • ${pt?.freeCount} ta tekin" else "", color = Cr.Text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                if (showEarn) {
+                    Text((pt?.deliveryFeeSom ?: 0L).som(), color = Cr.Orange, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Tile("Naqd (${pt?.cashCount ?: 0})", (pt?.cashSom ?: 0L).som(), Modifier.weight(1f))
+                        Tile("Karta (${pt?.cardCount ?: 0})", (pt?.cardSom ?: 0L).som(), Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+        // KUNLAR: har kuni nechta buyurtma yetkazilgani va YETKAZISH pullari (taom puli emas), naqd / karta bo'yicha
+        item { Text("Kunlar bo'yicha", color = Cr.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+        if (ui.days.isEmpty()) item { Text("Yuklanmoqda…", color = Cr.Muted, fontSize = 13.sp) }
+        items(ui.days, key = { "d-" + it.date }) { d -> DayCard(d, showEarn) }
         item { Text("To'lovlar tarixi", color = Cr.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         if (ui.history.isEmpty()) item { Text("Hali yetkazish yo'q", color = Cr.Muted, fontSize = 13.sp) }
         items(ui.history.distinctBy { it.id }.take(20), key = { "p-" + it.id }) { h ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Color.White).border(1.dp, Cr.Line, RoundedCornerShape(14.dp)).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) { Text(h.deliveredAt?.take(16)?.replace('T', ' ').orEmpty(), color = Cr.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold); Text("#${h.orderCode}", color = Cr.Muted, fontSize = 11.sp) }
                 if (LocalShowEarnings.current) Text(h.deliveryFee.som(), color = Cr.Text, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+            }
+        }
+    }
+}
+
+/** Bir kunlik hisobot kartasi: sana, buyurtmalar soni; (admin ruxsat bergan bo'lsa) yetkazish puli va naqd / karta. */
+@Composable
+private fun DayCard(d: CDay, showMoney: Boolean) {
+    val today = java.time.LocalDate.now(java.time.ZoneId.of("Asia/Tashkent")).toString()
+    val title = when (d.date) { today -> "Bugun"; java.time.LocalDate.parse(today).minusDays(1).toString() -> "Kecha"; else -> d.date.takeLast(5).replace('-', '.') }
+    CrCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Cr.Text, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                Text("${d.deliveries} ta buyurtma" + if (d.freeCount > 0) " • ${d.freeCount} ta tekin" else "", color = Cr.Muted, fontSize = 12.sp)
+            }
+            if (showMoney) Text(d.deliveryFeeSom.som(), color = Cr.Orange, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+        }
+        if (showMoney && d.deliveries > 0) {
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Tile("Naqd (${d.cashCount})", d.cashSom.som(), Modifier.weight(1f))
+                Tile("Karta (${d.cardCount})", d.cardSom.som(), Modifier.weight(1f))
             }
         }
     }

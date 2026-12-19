@@ -20,7 +20,7 @@ data class CourierUi(
     val loaded: Boolean = false, val onShift: Boolean = false, val shift: CShiftDto? = null,
     val offers: List<COfferDto> = emptyList(), val actives: List<CActiveDto> = emptyList(), val maxActive: Int = 3,
     val totalEarningSom: Long = 0, val totalCollectSom: Long = 0, val myLoc: CLoc? = null, val routes: Map<String, CRouteDto> = emptyMap(),
-    val history: List<CHistoryDto> = emptyList(), val stats: CStats? = null,
+    val history: List<CHistoryDto> = emptyList(), val stats: CStats? = null, val days: List<CDay> = emptyList(), val periods: CPeriods? = null,
     val districts: List<CDistrictDto> = emptyList(), val workDistricts: List<String> = emptyList(), val wallet: CWallet? = null,
     val busy: Boolean = false, val message: String? = null,
     /** Admin kuryerga yetkazish haqini ko'rsatmaslikni belgilagan (kunlik/oylik): ilovada pul summalari yashiriladi. */
@@ -164,7 +164,8 @@ class CourierViewModel @Inject constructor(
     /** «Buyurtmadan voz kechish» — taom olinmagan bo'lsa; buyurtma boshqa kuryerga o'tadi. */
     fun release(orderId: String) = act { courierCall { api.release(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Buyurtma qutiga qaytarildi"); load() }
     fun loadHistory() = viewModelScope.launch(guard) { runCatching { courierCall { api.history(50) } }.onSuccess { ui.value = ui.value.copy(history = it) } }
-    fun loadStats() = viewModelScope.launch(guard) { runCatching { courierCall { api.stats() } }.onSuccess { ui.value = ui.value.copy(stats = it, earningsHidden = it.earningsHidden, collectHidden = it.collectHidden); persistFlags() } }
+    fun loadDays() = viewModelScope.launch(guard) { runCatching { courierCall { api.days(30) } }.onSuccess { ui.value = ui.value.copy(days = it.days.take(14), periods = it.periods) } }
+    fun loadStats() = viewModelScope.launch(guard) { runCatching { courierCall { api.stats() } }.onSuccess { loadDays(); ui.value = ui.value.copy(stats = it, earningsHidden = it.earningsHidden, collectHidden = it.collectHidden); persistFlags() } }
     fun clearMessage() { ui.value = ui.value.copy(message = null) }
 
     fun login(login: String, password: String, onDone: (String?) -> Unit) = viewModelScope.launch(guard) {
