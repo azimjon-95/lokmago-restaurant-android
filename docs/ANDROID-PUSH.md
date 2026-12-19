@@ -50,7 +50,7 @@ Server: `lakmago-server` `main` (`docs/MOBIL-PUSH.md`). **Production deploy qili
 
 ## Telefonda sinash ro'yxati (Android)
 Old shart: serverda `FCM_SERVICE_ACCOUNT_BASE64` (ilovaning `google-services.json` i bilan bir loyiha), server qayta ishga tushirilgan (sizning tasdig'ingiz bilan),
-ilovada `app/google-services.json` (paket `uz.lokmago.restaurant`, debug: `.debug`), bildirishnoma ruxsati berilgan.
+ilovada `app/google-services.json` (paket `uz.lgobusiness.app`, debug: `.debug`), bildirishnoma ruxsati berilgan.
 0. Profil → **Push tekshiruvi**: hamma qadam yashil; «Test push yuborish».
 1. Ilova ochiq: yangi buyurtma → to'liq ekranli signal, «Qabul qilish» → signal to'xtaydi, server statusi `accepted`.
 2. Home bilan fonga → buyurtma yarating → bildirishnoma + ovoz.
@@ -74,7 +74,7 @@ ilovada `app/google-services.json` (paket `uz.lokmago.restaurant`, debug: `.debu
 
 **1. Firebase'siz APK (asosiy sabab).** `app/build.gradle.kts` `google-services.json` bo'lmasa Firebase'ni JIMGINA o'chirardi, fayl esa `.gitignore`da edi.
 Shu APK'da push tokeni hech qachon olinmaydi → server ro'yxatida telefon yo'q («Serverda 0 ta qurilma») → buyurtma faqat ilova ochiq va socket ulangan
-paytda keladi. Tuzatish: `app/google-services.json` repoda (ikkala paket: `uz.lokmago.restaurant` va `.debug`); fayl yo'q bo'lsa yig'ish **xato bilan to'xtaydi**.
+paytda keladi. Tuzatish: `app/google-services.json` repoda (ikkala paket: `uz.lgobusiness.app` va `.debug`); fayl yo'q bo'lsa yig'ish **xato bilan to'xtaydi**.
 Bu fayl sir emas (Firebase mijoz konfiguratsiyasi). Tavsiya: Google Cloud → Credentials'da undagi API kalitni Android ilovalari (paket + SHA-1) bilan cheklang.
 Service-account kaliti (`*firebase-adminsdk*.json`) hech qachon repoga tushmaydi — faqat server `.env`da.
 

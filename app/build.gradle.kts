@@ -23,7 +23,8 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "uz.lokmago.restaurant"
+        // Google Play listing: LGO Business (uz.lgobusiness.app). Keep namespace for existing Kotlin packages.
+        applicationId = "uz.lgobusiness.app"
         minSdk = 26
         targetSdk = 35
         versionCode = env("VERSION_CODE", "1").toInt()   // +1 on every Play release
@@ -99,7 +100,7 @@ apply(from = rootProject.file("gradle/release-validation.gradle.kts"))
 if (file("google-services.json").exists()) apply(plugin = "com.google.gms.google-services")
 else if (project.findProperty("allowNoFirebase") != "true") throw GradleException(
     "app/google-services.json yo'q: bu APK'ga push (FCM) kelmaydi va yangi buyurtmani o'tkazib yuboradi. " +
-    "Firebase konsoli (loyiha date-4729d) -> Android ilova uz.lokmago.restaurant -> google-services.json ni app/ ga qo'ying.",
+    "Firebase konsoli (loyiha date-4729d) -> Android ilova LGO Business (uz.lgobusiness.app) -> google-services.json ni app/ ga qo'ying.",
 )
 
 dependencies {

@@ -1,12 +1,12 @@
-# LokmaGo Restoran — Android
+# LGO Business — Android
 
-Restoran xodimlari uchun yangi buyurtmalarni real vaqtda qabul qiladigan ilova (Kotlin, Compose, Hilt, Socket.IO, FCM, Play In-App Updates).
+Restoran xodimlari uchun yangi buyurtmalarni real vaqtda qabul qiladigan LGO Business ilovasi (Kotlin, Compose, Hilt, Socket.IO, FCM, Play In-App Updates).
 
 ## Tez boshlash
 
 ```bash
 cp env.properties.example env.properties      # va qiymatlarni to'ldiring (git'ga tushmaydi)
-# Firebase Console → Android app (uz.lokmago.restaurant) → google-services.json → app/google-services.json
+# Firebase Console → Android app LGO Business (uz.lgobusiness.app) → google-services.json → app/google-services.json
 gradle wrapper && ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 

@@ -21,7 +21,7 @@
    **Zaxira nusxa oling** (parol menejeri + oflayn). Yo'qotsangiz yangilanish chiqara olmaysiz.
    Play Console'da *Play App Signing* yoqing.
 2. **Firebase:** `google-services.json`ni `app/` ga qo'ying (git-ignored). Firebase loyihasida **ikkala** ilova
-   bo'lishi kerak: `uz.lokmago.restaurant` va `uz.lokmago.restaurant.debug` — aks holda debug build yiqiladi.
+   bo'lishi kerak: `uz.lgobusiness.app` va `uz.lgobusiness.app.debug` — aks holda debug build yiqiladi.
    Backend `.env`da `FIREBASE_SERVICE_ACCOUNT_*` to'ldirilgan bo'lishi kerak.
 3. `cp env.properties.example env.properties` va to'ldiring (production qiymatlari allaqachon yozilgan;
    `VERSION_CODE`, `VERSION_NAME`, `KEYSTORE_*` ni kiriting). Fayl git-ignored.
