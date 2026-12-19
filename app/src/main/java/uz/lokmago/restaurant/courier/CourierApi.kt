@@ -59,7 +59,10 @@ import uz.lokmago.restaurant.data.remote.dto.OkDto
 @Serializable data class CStats(val today: CPeriod = CPeriod(), val week: CPeriod = CPeriod(), val month: CPeriod = CPeriod(), val earningsHidden: Boolean = false, val collectHidden: Boolean = false)
 /** Bir kun: nechta yetkazdi, YETKAZISH pullari (taom puli emas), naqd (kuryerda) / karta (LokmaGo'da). date = Toshkent kuni «2026-12-19». */
 @Serializable data class CDay(val date: String = "", val deliveries: Num = 0, val deliveryFeeSom: Som = 0, val cashSom: Som = 0, val cardSom: Som = 0, val cashCount: Num = 0, val cardCount: Num = 0, val freeCount: Num = 0, val earnedSom: Som = 0)
-@Serializable data class CDays(val days: List<CDay> = emptyList())
+/** Davr jami (bugun / 7 kun / 30 kun): naqd va karta alohida; taom puli kirmaydi. */
+@Serializable data class CDayTotals(val deliveries: Num = 0, val deliveryFeeSom: Som = 0, val cashSom: Som = 0, val cardSom: Som = 0, val cashCount: Num = 0, val cardCount: Num = 0, val freeCount: Num = 0)
+@Serializable data class CPeriods(val today: CDayTotals = CDayTotals(), val week: CDayTotals = CDayTotals(), val month: CDayTotals = CDayTotals())
+@Serializable data class CDays(val days: List<CDay> = emptyList(), val periods: CPeriods = CPeriods())
 @Serializable data class CLocationReq(val lat: Double, val lng: Double, val accuracy: Double? = null, val speed: Double? = null, val heading: Double? = null)
 @Serializable data class CDeviceReq(val token: String, val platform: String = "android", val appVersion: String? = null)
 @Serializable data class CDeviceDel(val token: String)
@@ -92,7 +95,7 @@ interface CourierApi {
     @GET("courier-app/active/{id}/route") suspend fun route(@Path("id") id: String): CRouteDto
     @GET("courier-app/history") suspend fun history(@Query("limit") limit: Int = 30): List<CHistoryDto>
     @GET("courier-app/stats") suspend fun stats(): CStats
-    @GET("courier-app/days") suspend fun days(@Query("days") days: Int = 14): CDays
+    @GET("courier-app/days") suspend fun days(@Query("days") days: Int = 30): CDays
     @POST("courier-app/devices") suspend fun registerDevice(@Body b: CDeviceReq)
     @HTTP(method = "DELETE", path = "courier-app/devices", hasBody = true) suspend fun unregisterDevice(@Body b: CDeviceDel)
     @POST("courier-app/devices/test") suspend fun testPush(): CSent

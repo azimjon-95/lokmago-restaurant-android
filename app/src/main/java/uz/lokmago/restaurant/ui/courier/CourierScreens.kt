@@ -356,6 +356,22 @@ private fun EarningsTab(ui: CourierUi) {
             }
             Text("Ish vaqti: ${minutes(p?.workedMinutes ?: 0)} • ${p?.shifts ?: 0} smena", color = Cr.Muted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp, start = 4.dp))
         }
+        // Tanlangan davr (Bugun / Hafta / Oy): nechta yetkazildi, yetkazish puli, naqd va karta ALOHIDA (taom puli kirmaydi)
+        item {
+            val pt = ui.periods?.let { when (seg) { 0 -> it.today; 1 -> it.week; else -> it.month } }
+            CrCard {
+                Text("Yetkazib berish hisoboti", color = Cr.Muted, fontSize = 12.sp)
+                Text("${pt?.deliveries ?: 0} ta buyurtma" + if ((pt?.freeCount ?: 0) > 0) " • ${pt?.freeCount} ta tekin" else "", color = Cr.Text, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold)
+                if (showEarn) {
+                    Text((pt?.deliveryFeeSom ?: 0L).som(), color = Cr.Orange, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Tile("Naqd (${pt?.cashCount ?: 0})", (pt?.cashSom ?: 0L).som(), Modifier.weight(1f))
+                        Tile("Karta (${pt?.cardCount ?: 0})", (pt?.cardSom ?: 0L).som(), Modifier.weight(1f))
+                    }
+                }
+            }
+        }
         // KUNLAR: har kuni nechta buyurtma yetkazilgani va YETKAZISH pullari (taom puli emas), naqd / karta bo'yicha
         item { Text("Kunlar bo'yicha", color = Cr.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold) }
         if (ui.days.isEmpty()) item { Text("Yuklanmoqda…", color = Cr.Muted, fontSize = 13.sp) }
