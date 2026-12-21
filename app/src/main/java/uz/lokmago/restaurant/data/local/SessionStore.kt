@@ -60,7 +60,7 @@ class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
     val courierToken: String? get() = prefs.getString("c_token", null)
     fun saveCourier(s: CourierSession) {
         prefs.edit().putString("c_token", s.token).putString("c_name", s.name).putString("c_login", s.login).putString("c_last_login", s.login)
-            .putLong("c_issued_at", System.currentTimeMillis()).remove(K_END_REASON).apply()
+            .putLong("c_issued_at", System.currentTimeMillis()).remove(K_END_REASON).remove("c_cache").remove("c_cache_at").apply()
         _courier.value = s
         _endReason.value = null
     }
