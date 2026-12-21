@@ -67,6 +67,7 @@ fun CourierRoot(vm: CourierViewModel = hiltViewModel()) {
 
     Box(Modifier.fillMaxSize().background(Cr.Surface)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            if (ui.offline) OfflineBanner(hasOrders = ui.actives.isNotEmpty())
             Box(Modifier.weight(1f)) {
               androidx.compose.runtime.CompositionLocalProvider(LocalShowEarnings provides !ui.earningsHidden, LocalShowCollect provides !ui.collectHidden) {
                 when (tab) { 0 -> HomeTab(vm, ui, onOpenEarnings = { tab = 2 }, missingPerms = missing, onPerms = { gate = true }, onAccepted = { tab = 1 }); 1 -> OrdersTab(vm, ui); 2 -> EarningsTab(ui); else -> ProfileTab(vm, ui) }
@@ -81,6 +82,16 @@ fun CourierRoot(vm: CourierViewModel = hiltViewModel()) {
             OfferModal(offer, ui.busy, waiting = queue.size - 1, error = ui.offerError?.takeIf { it.first == offer.id }?.second,
                 onAccept = { vm.accept(offer.id) { tab = 1 } }, onReject = { skipped += offer.id; vm.reject(offer.id) })
         }
+    }
+}
+
+/** Internet yo'q/zaif: kuryer nima bo'layotganini va buyurtmalar yo'qolmasligini biladi. Ulanish tiklanishi bilan o'zi yo'qoladi. */
+@Composable
+private fun OfflineBanner(hasOrders: Boolean) {
+    Column(Modifier.fillMaxWidth().background(Cr.Dark).padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text("Internet yo'q yoki zaif", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+        Text(if (hasOrders) "Oxirgi ma'lumot ko'rsatilmoqda. Ulanish tiklanishi bilan yangilanadi; «Taomni oldim»/«Topshirdim» internet bilan ishlaydi."
+             else "Yangi buyurtmalar ulanish tiklanishi bilan o'zi keladi — ilovani yopmang.", color = Color(0xFFB8BDC6), fontSize = 12.sp)
     }
 }
 
@@ -468,6 +479,8 @@ fun CourierLoginScreen(lastLogin: String, onSwitchSide: () -> Unit, vm: CourierV
         Spacer(Modifier.height(14.dp))
         Text("Kirish", color = Cr.Text, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold)
         Text("Kuryer akkauntingiz login va parolini kiriting", color = Cr.Muted, fontSize = 14.sp, textAlign = TextAlign.Center)
+        val endReason by vm.endReason.collectAsStateWithLifecycle()
+        endReason?.let { Text(it, color = Cr.Orange, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp)) }
         Spacer(Modifier.height(26.dp))
         OutlinedTextField(login, { login = it; error = null }, Modifier.fillMaxWidth(), label = { Text("Login") }, singleLine = true, shape = RoundedCornerShape(16.dp), colors = colors)
         Spacer(Modifier.height(12.dp))

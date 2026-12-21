@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import uz.lokmago.restaurant.R
+import uz.lokmago.restaurant.domain.deliveryWhoTitle
 import uz.lokmago.restaurant.domain.OrderQueue
 import uz.lokmago.restaurant.ui.components.LgIcon
 import uz.lokmago.restaurant.ui.components.PrimaryButton
@@ -85,7 +86,7 @@ fun AlertScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Meta(R.drawable.ic_utensils, "${head.itemsCount} ta taom")
             Meta(if (head.payment.name == "CARD") R.drawable.ic_card else R.drawable.ic_cash, "${head.payment.label} to'lov")
-            Meta(if (head.fulfillment.name == "DELIVERY") R.drawable.ic_delivery else R.drawable.ic_bag, head.fulfillment.label)
+            Meta(if (head.fulfillment.name == "DELIVERY") R.drawable.ic_delivery else R.drawable.ic_bag, head.deliveryWhoTitle() ?: head.fulfillment.label)
         }
 
         if (state.waiting.isNotEmpty()) {

@@ -132,15 +132,18 @@ class AuthRepository @Inject constructor(private val api: LokmaApi, private val 
     }
 
     val lastLogin: String get() = session.lastLogin
+    /** Nima uchun qayta kirish kerak (akkaunt bloklangan/o'chirilgan va h.k.) — login ekranida ko'rsatiladi. */
+    val endReason get() = session.endReason
 
     /**
      * Ishlatilayotgan ilova chiqib ketmasin: token bir kundan eski bo'lsa, yangisiga almashtiriladi.
      * Internet yo'q yoki server band — e'tiborsiz (eski token hali yaroqli); 401 sessiyani AuthInterceptor tugatadi.
      * Parol telefonda hech qachon saqlanmaydi.
      */
-    suspend fun refreshIfStale() {
-        if (session.token == null || session.tokenAgeMs < 24L * 60 * 60 * 1000) return
-        try { session.updateToken(apiCall { api.refresh() }.token) }
+    suspend fun refreshIfStale(maxAgeMs: Long = 15L * 60 * 1000) {
+        val sent = session.token ?: return
+        if (session.tokenAgeMs < maxAgeMs) return
+        try { session.updateToken(apiCall { api.refresh() }.token, ifToken = sent) }
         catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e }
         catch (_: Exception) { /* keyingi safar */ }
     }

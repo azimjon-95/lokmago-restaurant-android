@@ -46,6 +46,7 @@ class OrderCoordinator @Inject constructor(
     private val session: SessionStore,
     private val devices: DeviceRegistrar,
     private val net: NetworkMonitor,
+    private val auth: uz.lokmago.restaurant.data.repo.AuthRepository,
     @AppScope private val scope: CoroutineScope,
 ) {
     private val _arrivals = MutableSharedFlow<Order>(extraBufferCapacity = 16)
@@ -85,7 +86,7 @@ class OrderCoordinator @Inject constructor(
             socket.events.collect { e ->
                 when (e) {
                     is SocketEvent.MenuChanged -> Unit                                   // MenuStore handles it
-                    SocketEvent.Connected -> { syncPending(); devices.ensureRegistered(); scope.launch { devices.syncPolicy() } }   // reconnect ⇒ re-sync, nothing is lost
+                    SocketEvent.Connected -> { scope.launch { syncWithRetry() }; devices.ensureRegistered(); scope.launch { devices.syncPolicy() } }   // reconnect ⇒ re-sync, nothing is lost
                     is SocketEvent.OrderNew -> ingest(e.order)
                     is SocketEvent.OrderUpdated -> { queue.offer(e.order).also { if (it) arrived(e.order) }; _changes.emit(e.order) }
                     is SocketEvent.OrderTouched -> onRemoteChange(e.orderId)
@@ -96,8 +97,8 @@ class OrderCoordinator @Inject constructor(
         // login and JWT rotation (a new Session) register this phone's push token; logout stops everything
         scope.launch { session.session.collect { if (it == null) stop() else devices.ensureRegistered() } }
         // Internet back / Wi-Fi <-> mobile: reconnect at once and re-read pending orders (an order may have arrived while offline)
-        scope.launch { net.available.collect { if (session.token != null) { socket.reconnectNow(); syncPending(); devices.ensureRegistered() } } }
-        scope.launch { syncPending() }
+        scope.launch { net.available.collect { if (session.token != null) { socket.reconnectNow(); scope.launch { syncWithRetry() }; devices.ensureRegistered() } } }
+        scope.launch { syncWithRetry() }
     }
 
     /** Watchdog / FCM wake-up: make sure the socket is up and nothing pending was missed. Safe to call any time. */
@@ -105,6 +106,7 @@ class OrderCoordinator @Inject constructor(
         if (session.token == null) return
         start()
         if (!socket.connected.value) socket.reconnectNow()
+        auth.refreshIfStale()           // fonda ishlayotgan telefon ham chiqib ketmasin; akkaunt o'chirilgan bo'lsa — kirish o'zi tugaydi
         syncPending()
         devices.ensureRegistered()
     }
@@ -196,10 +198,22 @@ class OrderCoordinator @Inject constructor(
         scope.launch { runCatching { repo.order(orderId) }.getOrNull()?.let { queue.offer(it); _changes.emit(it) } }
     }
 
-    /** App start / reconnect / pull-to-refresh: the backend is the source of truth. */
-    suspend fun syncPending() {
+    /**
+     * Internet endi qaytdi, lekin zaif: bitta urinish yetmaydi. Muvaffaqiyatli bo'lguncha (yoki urinishlar tugaguncha) kengayib boruvchi
+     * pauza bilan qayta o'qiydi — oflaynda kelgan buyurtmalar yo'qolmaydi, ulanish tiklanishi bilan ekranga chiqadi.
+     */
+    suspend fun syncWithRetry() {
+        for (wait in SYNC_RETRY_MS) {
+            if (wait > 0) delay(wait)
+            if (session.token == null) return
+            if (syncPending()) return
+        }
+    }
+
+    /** App start / reconnect / pull-to-refresh: the backend is the source of truth. @return false — o'qib bo'lmadi (internet/server). */
+    suspend fun syncPending(): Boolean {
         val requestedAt = System.currentTimeMillis()
-        val list = runCatching { repo.pending() }.getOrNull() ?: return
+        val list = runCatching { repo.pending() }.getOrNull() ?: return false
         val added = queue.replaceAll(list, requestedAt)
         if (added.isNotEmpty()) {
             alert.rearm()
@@ -208,6 +222,7 @@ class OrderCoordinator @Inject constructor(
             added.forEach { _arrivals.tryEmit(it) }
         }
         if (queue.state.value.isEmpty) notifier.cancelAllOrders()
+        return true
     }
 
     // ---- actions -------------------------------------------------------------------------------------
@@ -259,6 +274,8 @@ class OrderCoordinator @Inject constructor(
         }
         catch (e: AppError) { ActionResult.Failed(e.message ?: "Xatolik") }
     }
+
+    private companion object { val SYNC_RETRY_MS = longArrayOf(0, 2_000, 5_000, 12_000, 25_000, 45_000) }
 
     fun silence() = alert.silence()
     val attention get() = alert.attention

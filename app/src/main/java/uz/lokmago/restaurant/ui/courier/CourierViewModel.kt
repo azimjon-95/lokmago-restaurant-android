@@ -31,6 +31,8 @@ data class CourierUi(
     val offerError: Pair<String, String>? = null,
     /** Oxirgi nosozlik matni (CrashLog) — Profil sahifasida, nusxa olish uchun. */
     val lastCrash: String? = null,
+    /** Internet yo'q/zaif yoki server javob bermayapti: ekranda oxirgi ma'lum buyurtmalar (telefonda saqlangan) ko'rsatiladi. */
+    val offline: Boolean = false,
 ) {
     /** Eski kod uchun: birinchi faol buyurtma. */
     val active: CActiveDto? get() = actives.firstOrNull()
@@ -45,7 +47,7 @@ data class CourierUi(
 class CourierViewModel @Inject constructor(
     @ApplicationContext private val ctx: Context,
     private val api: CourierApi, private val session: SessionStore, private val registrar: CourierDeviceRegistrar,
-    private val alerts: CourierOfferAlerts,
+    private val alerts: CourierOfferAlerts, private val keeper: CourierSessionKeeper, private val json: kotlinx.serialization.json.Json,
 ) : ViewModel() {
     // Smena holati server javobi kelguncha telefondagi oxirgi holatdan: avval ochilishda «Oflayn» ko'rinib, kuryer chalg'ib qolardi
     val ui = MutableStateFlow(CourierUi(onShift = session.courierShiftOn))
@@ -58,13 +60,24 @@ class CourierViewModel @Inject constructor(
         ui.value = ui.value.copy(busy = false, message = "Kutilmagan xato (${e.javaClass.simpleName}). Qayta urinib ko'ring", lastCrash = uz.lokmago.restaurant.CrashLog.read(ctx))
     }
     val me = session.courier
+    /** Nima uchun qayta kirish kerak (login ekranida). */
+    val endReason = session.endReason
     /** Push orqali kelgan takliflar (server ro'yxati kelguncha ham oyna darhol chiqsin). */
     val queue = alerts.offers
     val permFlowDone: Boolean get() = session.courierPermFlowDone
     fun markPermFlowDone() { session.courierPermFlowDone = true }
     private var poll: Job? = null
 
-    init { startPolling(); loadMe(); sendCrash() }
+    init { restoreCache(); startPolling(); loadMe(); sendCrash() }
+
+    /** Ilova (qayta) ochilganda internet bo'lmasa ham hozirgi buyurtmalar ko'rinadi; birinchi muvaffaqiyatli so'rovdan keyin jonli ma'lumot almashtiradi. */
+    private fun restoreCache() {
+        if (session.courierToken == null) return
+        val b = runCatching { session.readCourierCache()?.let { json.decodeFromString(CBoardDto.serializer(), it) } }.getOrNull() ?: return
+        if (b.orders.isEmpty()) return
+        ui.value = ui.value.copy(actives = b.orders, maxActive = b.maxActive, totalEarningSom = b.totalEarningSom, totalCollectSom = b.totalCollectSom, myLoc = b.location)
+    }
+    private fun saveCache(b: CBoardDto) { runCatching { session.saveCourierCache(json.encodeToString(CBoardDto.serializer(), b)) } }
 
     /** Oldingi nosozlik bo'lsa — serverga (bir marta) va Profilga. */
     private fun sendCrash() = viewModelScope.launch(guard) {
@@ -87,7 +100,7 @@ class CourierViewModel @Inject constructor(
     /** Takliflar va faol buyurtma har 5 soniyada (push bilan birga: push — uyg'otadi, bu — ro'yxatni to'g'ri ushlaydi). */
     private fun startPolling() {
         poll?.cancel()
-        poll = viewModelScope.launch(guard) { while (true) { if (session.courierToken != null) refresh(); delay(5_000) } }
+        poll = viewModelScope.launch(guard) { while (true) { if (session.courierToken != null) { keeper.refreshIfStale(); refresh() }; delay(5_000) } }
     }
 
     fun refresh() = viewModelScope.launch(guard) { load() }
@@ -98,7 +111,8 @@ class CourierViewModel @Inject constructor(
             val board = loadBoard(shift)
             // Yangi taklif — joy bor ekan (1…3 ta buyurtma bir vaqtda). Eski server bitta chegara qo'yadi: offers() o'zi bo'sh qaytaradi.
             val offers = if (shift.onShift && board.orders.size < board.maxActive) courierCall { api.offers() } else emptyList()
-            ui.value = ui.value.copy(loaded = true, onShift = shift.onShift, shift = shift.shift, actives = board.orders, maxActive = board.maxActive,
+            saveCache(board)
+            ui.value = ui.value.copy(offline = false, loaded = true, onShift = shift.onShift, shift = shift.shift, actives = board.orders, maxActive = board.maxActive,
                 totalEarningSom = board.totalEarningSom, totalCollectSom = board.totalCollectSom, myLoc = board.location, offers = offers,
                 earningsHidden = board.earningsHidden || (ui.value.earningsHidden && board.orders.isEmpty()),
                 collectHidden = board.collectHidden || (ui.value.collectHidden && board.orders.isEmpty()))
@@ -108,7 +122,7 @@ class CourierViewModel @Inject constructor(
             refreshRoutes(board.orders)
             // the service follows the SERVER's truth (also after the app was killed / the phone restarted)
             if (shift.onShift) CourierLocationService.start(ctx) else CourierLocationService.stop(ctx)
-        } catch (e: AppError) { if (e !is AppError.Unauthorized) ui.value = ui.value.copy(loaded = true) }
+        } catch (e: AppError) { if (e !is AppError.Unauthorized) ui.value = ui.value.copy(loaded = true, offline = e is AppError.Offline || e is AppError.Server || e is AppError.Busy) }
     }
 
     /** Yangi server: `active/all`. Eski server (404): bitta `active` ni 1 elementli taxtaga o'raymiz — ilova buzilmaydi. */

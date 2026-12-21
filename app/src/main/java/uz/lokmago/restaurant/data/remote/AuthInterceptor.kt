@@ -5,9 +5,9 @@ import okhttp3.Response
 import uz.lokmago.restaurant.data.local.SessionStore
 
 /**
- * Foydalanuvchi JWT'sini qo'shadi (admin panel bilan bir xil token). Token bilan kelgan 401 — sessiya tugagan
- * (parol o'zgargan, akkaunt bloklangan, muddat o'tgan): ilova login ekraniga qaytadi.
- * Kirish so'rovining o'zi (auth/login, panel/me — sarlavha aniq beriladi) bundan mustasno.
+ * Foydalanuvchi JWT'sini qo'shadi (admin panel bilan bir xil token). Kirish FAQAT server aniq aytganda tugaydi
+ * (qoida: [SessionRules] — token yaroqsiz/akkaunt o'chirilgan/bloklangan); xavfsizlik qatlamining «ilovani yangilang» 401 javobi,
+ * kirish so'rovining o'zi va kechikkan eski so'rovlar kirishni o'chirmaydi.
  */
 class AuthInterceptor(private val session: SessionStore) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
@@ -17,7 +17,12 @@ class AuthInterceptor(private val session: SessionStore) : Interceptor {
             original.newBuilder().header("Authorization", "Bearer $token").build()
         else original
         val res = chain.proceed(req)
-        if (res.code == 401 && token != null && !req.url.encodedPath.endsWith("auth/login")) session.expire()
+        if (token != null && (res.code == 401 || res.code == 403)) {
+            val (code, text) = SessionRules.parseError(runCatching { res.peekBody(4096).string() }.getOrNull())
+            val reason = SessionRules.endReason(res.code, code, text, hadToken = true, isLoginCall = req.url.encodedPath.endsWith("auth/login"))
+            // ifToken: aynan shu so'rov yuborilgan token hali joriy bo'lsa — kechikkan eski so'rov yangi kirishni o'chirmasin
+            if (reason != null) session.expire(ifToken = token, reason = reason)
+        }
         return res
     }
 }

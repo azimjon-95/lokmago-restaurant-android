@@ -21,6 +21,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import uz.lokmago.restaurant.R
 import uz.lokmago.restaurant.domain.Order
+import uz.lokmago.restaurant.domain.DeliveryWho
+import uz.lokmago.restaurant.domain.deliveryWho
+import uz.lokmago.restaurant.domain.deliveryWhoTitle
 import uz.lokmago.restaurant.domain.OrderStatus
 import uz.lokmago.restaurant.ui.theme.Dt
 import uz.lokmago.restaurant.ui.theme.Lg
@@ -134,11 +137,22 @@ fun OrderCard(order: Order, modifier: Modifier = Modifier, highlight: Boolean = 
                 LgIcon(if (order.payment.name == "CARD") R.drawable.ic_card else R.drawable.ic_cash, Lg.TextSecondary, 14.dp)
                 Text(order.payment.label, color = Lg.TextSecondary, fontSize = Dt.fontMeta)
             }
+            DeliveryWhoChip(order)
             order.courier?.let { CourierEtaLine(it) }
             order.cashFromCourier?.let { CashFromCourierLine(it, order.status) }
-            if (order.selfDelivery) SelfDeliveryLine()
         }
         if (!compact) Box(Modifier.fillMaxHeight().padding(end = 8.dp), contentAlignment = Alignment.CenterEnd) { LgIcon(R.drawable.ic_chevron_right, Lg.Blue.copy(alpha = 0.45f), 16.dp) }
+    }
+}
+
+/** «Kim yetkazadi»: restoran kuryeri (to'q sariq) yoki LokmaGo kuryeri (ko'k) — har bir yetkazish buyurtmasida aniq ko'rinadi. */
+@Composable
+fun DeliveryWhoChip(order: Order, modifier: Modifier = Modifier) {
+    val title = order.deliveryWhoTitle() ?: return
+    val color = if (order.deliveryWho() == DeliveryWho.LOKMAGO) Lg.Blue else Lg.Orange
+    Row(modifier.clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        LgIcon(R.drawable.ic_delivery, color, 14.dp)
+        Text(title, color = color, fontSize = Dt.fontMeta, fontWeight = FontWeight.Bold)
     }
 }
 

@@ -31,7 +31,11 @@ class CourierAuthInterceptor(private val session: SessionStore) : Interceptor {
         val original = chain.request()
         val req = if (token != null && original.header("Authorization") == null) original.newBuilder().header("Authorization", "Bearer $token").build() else original
         val res = chain.proceed(req)
-        if (res.code == 401 && token != null && !req.url.encodedPath.endsWith("courier-app/login")) session.expireCourier()
+        if (token != null && (res.code == 401 || res.code == 403)) {
+            val (code, text) = uz.lokmago.restaurant.data.remote.SessionRules.parseError(runCatching { res.peekBody(4096).string() }.getOrNull())
+            val reason = uz.lokmago.restaurant.data.remote.SessionRules.endReason(res.code, code, text, hadToken = true, isLoginCall = req.url.encodedPath.endsWith("courier-app/login"))
+            if (reason != null) session.expireCourier(ifToken = token, reason = reason)   // faqat aynan shu token joriy bo'lsa
+        }
         return res
     }
 }

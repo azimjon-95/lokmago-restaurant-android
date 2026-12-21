@@ -19,6 +19,7 @@ import uz.lokmago.restaurant.MainActivity
 import uz.lokmago.restaurant.R
 import uz.lokmago.restaurant.data.local.SettingsStore
 import uz.lokmago.restaurant.domain.Order
+import uz.lokmago.restaurant.domain.deliveryWhoTitle
 import uz.lokmago.restaurant.util.som
 
 @Singleton
@@ -93,7 +94,7 @@ class Notifier @Inject constructor(
         android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.logo_lgo, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 })
     }.getOrNull().also { logoBitmap = it }
 
-    fun newOrderText(o: Order) = "#${o.number} — ${o.total.som()}\n${o.itemsCount} ta taom • ${o.payment.label}"
+    fun newOrderText(o: Order) = "#${o.number} — ${o.total.som()}\n${o.itemsCount} ta taom • ${o.payment.label}" + (o.deliveryWhoTitle()?.let { "\n$it" } ?: "")
 
     /** Delivery-completion reminder: normal (non-alarm) notification, tap opens the order,
      *  two direct actions mirror the Telegram reminder buttons in the TZ. */

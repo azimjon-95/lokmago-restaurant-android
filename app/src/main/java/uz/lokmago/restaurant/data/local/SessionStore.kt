@@ -32,6 +32,11 @@ class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
     /** The login name (never the password) survives logout/expiry so the login form can be pre-filled. */
     val lastLogin: String get() = prefs.getString(K_LAST_LOGIN, "") ?: ""
 
+    /** Nima uchun chiqarildi («Akkaunt bloklangan...»): login ekranida ko'rsatiladi; yangi kirishda yoki yopilganda o'chadi. */
+    private val _endReason = MutableStateFlow(prefs.getString(K_END_REASON, null))
+    val endReason: StateFlow<String?> = _endReason.asStateFlow()
+    fun clearEndReason() { prefs.edit().remove(K_END_REASON).apply(); _endReason.value = null }
+
     /**
      * The always-on connection service (a low-priority "Ulanish faol" notification that keeps the socket alive). FCM is the primary
      * background channel; this is the optional extra. Costs battery and needs a Play Console foreground-service declaration, so the user can
@@ -54,10 +59,39 @@ class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
     val courier: StateFlow<CourierSession?> = _courier.asStateFlow()
     val courierToken: String? get() = prefs.getString("c_token", null)
     fun saveCourier(s: CourierSession) {
-        prefs.edit().putString("c_token", s.token).putString("c_name", s.name).putString("c_login", s.login).putString("c_last_login", s.login).apply()
+        prefs.edit().putString("c_token", s.token).putString("c_name", s.name).putString("c_login", s.login).putString("c_last_login", s.login)
+            .putLong("c_issued_at", System.currentTimeMillis()).remove(K_END_REASON).apply()
         _courier.value = s
+        _endReason.value = null
     }
-    fun expireCourier() { prefs.edit().remove("c_token").remove("c_name").remove("c_login").remove("c_shift_on").apply(); _courier.value = null }
+    /** Kuryer tokeni qancha eski (yangilash uchun). Eski o'rnatishlarda yozuv yo'q → 0 = «eski», bir marta yangilanadi. */
+    val courierTokenAgeMs: Long get() = System.currentTimeMillis() - prefs.getLong("c_issued_at", 0L)
+    /** Sliding yangilash: bir xil kuryer, yangi muddat. Joriy token almashgan bo'lsa (boshqa kirish) — tegilmaydi. */
+    fun updateCourierToken(newToken: String, ifToken: String) {
+        val cur = _courier.value ?: return
+        if (courierToken != ifToken) return
+        prefs.edit().putString("c_token", newToken).putLong("c_issued_at", System.currentTimeMillis()).apply()
+        _courier.value = cur.copy(token = newToken)
+    }
+    /**
+     * Kuryer kirishi tugadi. [ifToken] berilsa — faqat shu token hali joriy bo'lsa (kechikib kelgan eski so'rov yangi kirishni o'chirmasin).
+     * [reason] login ekranida ko'rsatiladi.
+     */
+    fun expireCourier(ifToken: String? = null, reason: String? = null) {
+        if (ifToken != null && courierToken != ifToken) return
+        prefs.edit().remove("c_cache").remove("c_cache_at").remove("c_token").remove("c_name").remove("c_login").remove("c_shift_on").remove("c_issued_at").also { if (reason != null) it.putString(K_END_REASON, reason) }.apply()
+        _courier.value = null
+        if (reason != null) _endReason.value = reason
+    }
+    /**
+     * OFLAYN: oxirgi ma'lum faol buyurtmalar (JSON). Internet uzilsa yoki ilova qayta ochilsa, kuryer hozirgi buyurtmasini (manzil, telefon,
+     * summa) yo'qotmaydi. Shifrlangan xotirada; chiqishda o'chadi; [COURIER_CACHE_MAX_MS] dan eskisi ko'rsatilmaydi (eskirgan ma'lumot aldamasin).
+     */
+    fun saveCourierCache(json: String) { prefs.edit().putString("c_cache", json).putLong("c_cache_at", System.currentTimeMillis()).apply() }
+    fun readCourierCache(): String? {
+        val at = prefs.getLong("c_cache_at", 0L)
+        return if (System.currentTimeMillis() - at in 0..COURIER_CACHE_MAX_MS) prefs.getString("c_cache", null) else null
+    }
     /** Smena ochiq (serverning oxirgi ma'lum holati): telefon o'chib-yonsa yoki ilova yopilsa ham joylashuv xizmati o'zi qaytadi. */
     var courierShiftOn: Boolean
         get() = prefs.getBoolean("c_shift_on", false)
@@ -105,21 +139,28 @@ class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
 
     fun save(s: Session) {
         prefs.edit().putString(K_TOKEN, s.token).putString(K_RNAME, s.restaurantName).putString(K_LOGIN, s.login)
-            .putString(K_LAST_LOGIN, s.login).putLong(K_ISSUED, System.currentTimeMillis()).apply()
+            .putString(K_LAST_LOGIN, s.login).putLong(K_ISSUED, System.currentTimeMillis()).remove(K_END_REASON).apply()
         _session.value = s
+        _endReason.value = null
     }
 
     /** Sliding refresh: same restaurant, fresh expiry. */
-    fun updateToken(token: String) {
+    fun updateToken(token: String, ifToken: String? = null) {
         val cur = _session.value ?: return
+        if (ifToken != null && this.token != ifToken) return          // shu orada boshqa kirish bo'lgan — tegilmaydi
         prefs.edit().putString(K_TOKEN, token).putLong(K_ISSUED, System.currentTimeMillis()).apply()
         _session.value = cur.copy(token = token)
     }
 
-    /** Called on 401 or logout: token gone, UI returns to login. */
-    fun expire() {
-        prefs.edit().remove(K_TOKEN).remove(K_RNAME).remove(K_LOGIN).remove(K_ISSUED).apply() // K_LAST_LOGIN stays on purpose
+    /**
+     * Server kirishni aniq tugatdi (yoki chiqish): token o'chadi, ekran loginga qaytadi. [ifToken] berilsa — faqat shu token hali joriy bo'lsa
+     * (kechikib kelgan eski so'rov yangi kirishni o'chirmasin). [reason] — login ekranida ko'rsatiladi.
+     */
+    fun expire(ifToken: String? = null, reason: String? = null) {
+        if (ifToken != null && token != ifToken) return
+        prefs.edit().remove(K_TOKEN).remove(K_RNAME).remove(K_LOGIN).remove(K_ISSUED).also { if (reason != null) it.putString(K_END_REASON, reason) }.apply() // K_LAST_LOGIN stays on purpose
         _session.value = null
+        if (reason != null) _endReason.value = reason
     }
 
     private fun read(): Session? {
@@ -128,8 +169,9 @@ class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
     }
 
     private companion object {
+        const val COURIER_CACHE_MAX_MS = 6L * 60 * 60 * 1000
         const val K_TOKEN = "token"; const val K_RNAME = "rname"; const val K_LOGIN = "login"
         const val K_DEVICE = "device"; const val K_FCM = "fcm"
-        const val K_LAST_LOGIN = "last_login"; const val K_ISSUED = "issued_at"
+        const val K_LAST_LOGIN = "last_login"; const val K_ISSUED = "issued_at"; const val K_END_REASON = "end_reason"
     }
 }

@@ -46,6 +46,7 @@ class LoginViewModel @Inject constructor(private val auth: AuthRepository) : Vie
 
     /** Pre-fills the form after a logout / expired session. Only the login NAME is remembered, never the password. */
     val lastLogin: String = auth.lastLogin
+    val endReason = auth.endReason
 
     fun clearError() { if (ui.value.error != null) ui.value = ui.value.copy(error = null) }
 
@@ -62,6 +63,7 @@ class LoginViewModel @Inject constructor(private val auth: AuthRepository) : Vie
 @Composable
 fun LoginScreen(onSwitchSide: () -> Unit = {}, vm: LoginViewModel = hiltViewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
+    val endReason by vm.endReason.collectAsStateWithLifecycle()
     // rememberSaveable: survives rotation / process death while typing
     var login by rememberSaveable { mutableStateOf(vm.lastLogin) }
     var pass by rememberSaveable { mutableStateOf("") }
@@ -78,6 +80,7 @@ fun LoginScreen(onSwitchSide: () -> Unit = {}, vm: LoginViewModel = hiltViewMode
         Spacer(Modifier.height(12.dp))
         Text("LGO Business", color = Lg.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
         Text("Restoran login va paroli bilan kiring", color = Lg.Muted, fontSize = 14.sp)
+        endReason?.let { Text(it, color = Lg.Orange, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 10.dp)) }
         Spacer(Modifier.height(28.dp))
         OutlinedTextField(login, { login = it; vm.clearError() }, Modifier.fillMaxWidth(), label = { Text("Login") }, singleLine = true,
             colors = colors, shape = MaterialTheme.shapes.large,

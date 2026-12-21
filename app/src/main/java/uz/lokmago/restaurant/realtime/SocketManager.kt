@@ -51,7 +51,8 @@ class SocketManager @Inject constructor(private val json: Json) {
         disconnect()
         val opts = IO.Options().apply {
             path = Endpoints.socketPath
-            transports = arrayOf("websocket")
+            // websocket birinchi; zaif/cheklangan tarmoqda (ba'zi operator va Wi-Fi'lar websocket'ni kesadi) polling zaxirasi — buyurtma baribir keladi
+            transports = arrayOf("websocket", "polling")
             reconnection = true
             reconnectionDelay = 1_000
             reconnectionDelayMax = 10_000

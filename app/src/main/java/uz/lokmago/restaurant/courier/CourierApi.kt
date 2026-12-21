@@ -68,6 +68,7 @@ import uz.lokmago.restaurant.data.remote.dto.OkDto
 @Serializable data class CDeviceDel(val token: String)
 @Serializable data class CSent(val sent: Num = 0)
 @Serializable data class CCrashReq(val report: String, val appVersion: String? = null, val fatal: Boolean = true)
+@Serializable data class CRefreshRes(val token: String)
 @Serializable data class COk(val ok: Boolean = true)
 
 interface CourierApi {
@@ -100,5 +101,6 @@ interface CourierApi {
     @HTTP(method = "DELETE", path = "courier-app/devices", hasBody = true) suspend fun unregisterDevice(@Body b: CDeviceDel)
     @POST("courier-app/devices/test") suspend fun testPush(): CSent
     /** Ilova nosozligi (CrashLog) — server pm2 logiga yozadi. */
+    @POST("courier-app/session/refresh") suspend fun refreshSession(): CRefreshRes
     @POST("courier-app/crash") suspend fun crash(@Body b: CCrashReq): COk
 }

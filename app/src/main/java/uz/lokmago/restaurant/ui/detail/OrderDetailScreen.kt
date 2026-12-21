@@ -31,6 +31,9 @@ import uz.lokmago.restaurant.R
 import uz.lokmago.restaurant.data.repo.AppError
 import uz.lokmago.restaurant.data.repo.MenuStore
 import uz.lokmago.restaurant.data.repo.OrderRepository
+import uz.lokmago.restaurant.domain.DeliveryWho
+import uz.lokmago.restaurant.domain.deliveryWho
+import uz.lokmago.restaurant.domain.deliveryWhoHint
 import uz.lokmago.restaurant.domain.Order
 import uz.lokmago.restaurant.domain.OrderStatus
 import uz.lokmago.restaurant.realtime.ActionResult
@@ -145,10 +148,12 @@ fun OrderDetailScreen(onBack: () -> Unit, vm: OrderDetailViewModel = hiltViewMod
                     ui.notice?.let { Text(it, color = Lg.Orange, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lg.Orange.copy(alpha = 0.12f)).padding(12.dp)) }
 
-                    if (o.selfDelivery) SectionCard(bg = Lg.Orange.copy(alpha = 0.12f)) {
-                        SelfDeliveryLine()
-                        Spacer(Modifier.height(6.dp))
-                        Text("Mijozga yetkazish tekin (bepul yetkazish chegarasidan oshdi). LokmaGo kuryeri kelmaydi — buyurtmani o'zingiz yetkazib bering.", color = Lg.TextSecondary, fontSize = 13.sp)
+                    o.deliveryWhoHint()?.let { hint ->
+                        SectionCard(bg = (if (o.deliveryWho() == DeliveryWho.LOKMAGO) Lg.Blue else Lg.Orange).copy(alpha = 0.10f)) {
+                            DeliveryWhoChip(o)
+                            Spacer(Modifier.height(6.dp))
+                            Text(hint, color = Lg.TextSecondary, fontSize = 13.sp)
+                        }
                     }
                     o.cashFromCourier?.let { cash ->
                         SectionCard(bg = Lg.Green.copy(alpha = 0.08f)) {
