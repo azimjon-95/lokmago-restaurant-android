@@ -18,7 +18,7 @@ interface LokmaApi {
     /** Oxirgi 80 ta (zal buyurtmalarisiz); status = null — hammasi. */
     @GET("panel/orders") suspend fun orders(@Query("status") status: String?): List<OrderDto>
     @GET("panel/orders/history") suspend fun history(
-        @Query("from") from: String?, @Query("to") to: String?, @Query("limit") limit: Int = 200, @Query("cursor") cursor: String? = null,
+        @Query("from") from: String?, @Query("to") to: String?, @Query("limit") limit: Int = 200, @Query("cursor") cursor: String? = null, @Query("status") status: String? = null,
     ): HistoryPage
     @GET("panel/orders/{id}") suspend fun order(@Path("id") id: String): OrderDto
     /** Qabul qilish ham, keyingi holatlar ham shu bitta yo'l (admin panel bilan bir xil qoidalar). */

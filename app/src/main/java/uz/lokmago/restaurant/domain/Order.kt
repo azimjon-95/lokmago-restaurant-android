@@ -71,6 +71,9 @@ data class Order(
     val selfDelivery: Boolean = false,
     /** Naqd, LokmaGo kuryeri: kuryer taomni olganda restoranga beradigan taom puli (so'm). LokmaGo ulushi restoran balansida qarz. */
     val cashFromCourier: Long? = null,
+    /** Bekor qilingan buyurtma: sabab va bekor qilingan vaqt (serverda bo'lsa). */
+    val cancelReason: String? = null,
+    val cancelledAtMillis: Long? = null,
 ) {
     /** Next action the restaurant can take, or null when nothing is left to do. */
     fun nextAction(): NextAction? = if (lokmaDelivers && fulfillment == Fulfillment.DELIVERY &&

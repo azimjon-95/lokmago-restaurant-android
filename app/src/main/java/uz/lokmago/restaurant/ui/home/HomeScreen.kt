@@ -23,6 +23,9 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import uz.lokmago.restaurant.R
 import uz.lokmago.restaurant.data.local.SessionStore
@@ -36,6 +39,7 @@ import uz.lokmago.restaurant.util.som
 
 data class HomeUi(val stats: DayStats? = null, val recent: List<Order> = emptyList(), val refreshing: Boolean = false, val error: String? = null)
 
+@OptIn(FlowPreview::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repo: OrderRepository, private val coordinator: OrderCoordinator, session: SessionStore,
@@ -45,8 +49,8 @@ class HomeViewModel @Inject constructor(
 
     init {
         refresh()
-        viewModelScope.launch { coordinator.changes.collect { load() } }
-        viewModelScope.launch { coordinator.arrivals.collect { load() } }
+        // Bir necha hodisa ketma-ket kelsa (qabul → tayyorlanmoqda → ...) bitta yangilanish: server so'rovlari 4 baravar kam
+        viewModelScope.launch { merge(coordinator.changes, coordinator.arrivals).debounce(900).collect { load() } }
     }
 
     fun refresh() { viewModelScope.launch { ui.value = ui.value.copy(refreshing = true); coordinator.syncPending(); load(); ui.value = ui.value.copy(refreshing = false) } }

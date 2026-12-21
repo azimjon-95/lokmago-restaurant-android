@@ -67,4 +67,11 @@ class PushPayloadTest {
         assertEquals(PushMessage.Ignored, PushPayload.parse(mapOf("type" to "courier_offer")))
         assertEquals("default title when the server sends none", "🛵 Yangi yetkazish", (PushPayload.parse(mapOf("type" to "courier_offer", "assignmentId" to id)) as PushMessage.CourierOffer).title)
     }
+
+    @Test fun `courier ready notice is parsed and a bad order id is dropped not passed on`() {
+        val m = PushPayload.parse(mapOf("type" to "courier_ready", "orderId" to id, "title" to "🍽 Taom tayyor", "body" to "№12 Osh markazi"))
+        assertEquals(PushMessage.CourierNotice("courier_ready", id, "🍽 Taom tayyor", "№12 Osh markazi"), m)
+        assertEquals("", (PushPayload.parse(mapOf("type" to "courier_ready", "orderId" to "../x", "title" to "t")) as PushMessage.CourierNotice).orderId)
+        assertEquals("no title - nothing to show", PushMessage.Ignored, PushPayload.parse(mapOf("type" to "courier_ready", "orderId" to id)))
+    }
 }

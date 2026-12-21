@@ -67,6 +67,9 @@ import uz.lokmago.restaurant.domain.*
     val lokmaCourier: LokmaCourierDto? = null,
     /** Bepul yetkazish chegarasidan oshgan buyurtma: LokmaGo kuryeri KELMAYDI — restoran o'zi yetkazadi (server: panelOrderView.selfDelivery). */
     val selfDelivery: Boolean = false,
+    /** Bekor qilingan buyurtma: restoran/admin ko'rsatgan sabab va vaqt (bo'sh bo'lishi mumkin). */
+    val cancelReason: String? = null,
+    val cancelledAt: String? = null,
 ) {
     /** Soketdagi qisqa `{ _id, status }` (to'liq ko'rinish olinmaganda) — to'liq buyurtma emas. */
     val isPartial: Boolean get() = createdAt == null
@@ -93,6 +96,8 @@ import uz.lokmago.restaurant.domain.*
         lokmaDelivers = lokmaCourier != null,
         cashFromCourier = lokmaCourier?.cashFromCourierSom?.takeIf { it > 0 }?.roundToLong(),
         selfDelivery = selfDelivery,
+        cancelReason = cancelReason?.trim()?.takeIf { it.isNotEmpty() },
+        cancelledAtMillis = cancelledAt?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() },
         courier = lokmaCourier?.takeIf { it.assigned }?.let { CourierInfo(it.name.ifBlank { "Kuryer" }, it.phone.takeIf { p -> p.isNotBlank() }, it.etaMin, it.atRestaurant, !it.pickedUpAt.isNullOrBlank()) },
     )
 }
@@ -118,9 +123,16 @@ fun OrderItemDto.toDomain(): OrderItem {
 // ---- Hisobot: GET /api/panel/stats?from=&to= (controllers/restaurantApp.js) ----
 @Serializable data class MoneyCount(val count: Int = 0, val total: Double = 0.0)
 @Serializable data class PaymentSplit(val cash: MoneyCount = MoneyCount(), val card: MoneyCount = MoneyCount())
-@Serializable data class CreatedStats(val count: Int = 0, val byStatus: Map<String, Int> = emptyMap())
-@Serializable data class DeliveredStats(val count: Int = 0, val total: Double = 0.0, val byPayment: PaymentSplit = PaymentSplit())
-@Serializable data class PanelStatsDto(val created: CreatedStats = CreatedStats(), val delivered: DeliveredStats = DeliveredStats())
+@Serializable data class CreatedStats(val count: Int = 0, val byStatus: Map<String, Int> = emptyMap(), val byFulfillment: Map<String, Int> = emptyMap())
+@Serializable data class FulfillSplit(val delivery: MoneyCount = MoneyCount(), val pickup: MoneyCount = MoneyCount())
+@Serializable data class DeliveredStats(
+    val count: Int = 0, val total: Double = 0.0, val foodTotal: Double = 0.0, val deliveryFee: Double = 0.0,
+    /** Restoran hisobiga tushadigan sof summa (komissiyadan keyin); eski buyurtmalar (`legacyOrders`) uchun hisoblanmagan. */
+    val restaurantPayout: Double = 0.0, val legacyOrders: Int = 0,
+    val byPayment: PaymentSplit = PaymentSplit(), val byFulfillment: FulfillSplit = FulfillSplit(),
+)
+@Serializable data class CancelledStats(val count: Int = 0)
+@Serializable data class PanelStatsDto(val created: CreatedStats = CreatedStats(), val delivered: DeliveredStats = DeliveredStats(), val cancelled: CancelledStats = CancelledStats(), val truncated: Boolean = false)
 
 /** GET /api/panel/orders/history */
 @Serializable data class HistoryPage(val items: List<OrderDto> = emptyList(), val nextCursor: String? = null, val hasMore: Boolean = false)

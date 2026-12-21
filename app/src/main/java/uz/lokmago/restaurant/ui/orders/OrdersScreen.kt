@@ -21,7 +21,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.launch
 import uz.lokmago.restaurant.R
 import uz.lokmago.restaurant.data.repo.OrderRepository
@@ -35,6 +39,7 @@ import uz.lokmago.restaurant.ui.theme.Lg
 private val TABS = listOf(
     OrderStatus.NEW to "Yangi", OrderStatus.ACCEPTED to "Qabul qilingan", OrderStatus.PREPARING to "Tayyorlanmoqda",
     OrderStatus.READY to "Tayyor", OrderStatus.DELIVERING to "Yetkazilmoqda", OrderStatus.DELIVERED to "Yakunlangan",
+    OrderStatus.CANCELLED to "Bekor qilingan",
 )
 
 /** Count-badge colour per tab, exactly as in the mockup (Qabul qilingan = green, Tayyorlanmoqda = blue, ...). */
@@ -44,6 +49,7 @@ private fun badgeColor(s: OrderStatus): Color = when (s) {
     OrderStatus.PREPARING -> Dt.blueBox
     OrderStatus.READY -> Dt.teal
     OrderStatus.DELIVERING -> Dt.purple
+    OrderStatus.CANCELLED -> Dt.red
     else -> Dt.green
 }
 
@@ -53,13 +59,26 @@ data class OrdersUi(val tab: Int = 0, val all: List<Order> = emptyList(), val lo
     fun count(s: OrderStatus) = all.count { it.status == s }
 }
 
+@OptIn(FlowPreview::class)
 @HiltViewModel
 class OrdersViewModel @Inject constructor(private val repo: OrderRepository, coordinator: OrderCoordinator) : ViewModel() {
     val ui = MutableStateFlow(OrdersUi())
     init {
         load()
-        viewModelScope.launch { coordinator.changes.collect { load(silent = true) } }
-        viewModelScope.launch { coordinator.arrivals.collect { load(silent = true) } }
+        // To'liq buyurtma kelsa — ro'yxatda o'sha qator almashtiriladi (server so'rovisiz); faqat qisqa xabar bo'lsa qayta o'qiladi (jamlangan)
+        viewModelScope.launch { coordinator.changes.collect { patch(it) } }
+        viewModelScope.launch { coordinator.arrivals.collect { patch(it) } }
+        viewModelScope.launch { resync.debounce(1_200).collect { load(silent = true) } }
+    }
+    private val resync = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private fun patch(o: Order) {
+        val cur = ui.value.all
+        if (cur.isEmpty() || o.id.isBlank()) { resync.tryEmit(Unit); return }
+        val known = cur.any { it.id == o.id }
+        // Qisqa soket xabarida buyurtma tarkibi yo'q (itemsCount 0, summa 0): to'liq qiymat uchun qayta o'qiymiz
+        if (o.total == 0L && o.itemsCount == 0) { resync.tryEmit(Unit); return }
+        val next = (if (known) cur.map { if (it.id == o.id) o else it } else cur + o).sortedByDescending { it.createdAtMillis }
+        ui.value = ui.value.copy(all = next)
     }
     fun select(i: Int) { ui.value = ui.value.copy(tab = i) }
     fun load(silent: Boolean = false) {

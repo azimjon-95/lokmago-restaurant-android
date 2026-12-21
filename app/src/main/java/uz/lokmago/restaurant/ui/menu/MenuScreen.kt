@@ -53,10 +53,15 @@ class MenuViewModel @Inject constructor(private val repo: MenuRepository, privat
     fun refresh() = viewModelScope.launch { store.refresh() }
 
     /** admin panel: `toggleStop(d._id, d.isAvailable)` — hozir sotuvda bo'lsa STOPga tushadi, aks holda qaytadi. */
-    fun toggleStop(d: Dish) = viewModelScope.launch {
-        store.put(d.copy(available = !d.available))                               // darhol ko'rinsin
-        try { store.put(repo.setStopped(d.id, stopped = d.available)) }
-        catch (e: AppError) { store.put(d); messages.tryEmit(e.message ?: "Bajarib bo'lmadi") }
+    private val inFlight = HashSet<String>()
+    fun toggleStop(d: Dish) {
+        if (!inFlight.add(d.id)) return                                              // bosilgan so'rov hali yo'lda: qayta bosish ikkinchi so'rov yubormaydi
+        viewModelScope.launch {
+            store.put(d.copy(available = !d.available))                               // darhol ko'rinsin
+            try { store.put(repo.setStopped(d.id, stopped = d.available)) }
+            catch (e: AppError) { store.put(d); messages.tryEmit(e.message ?: "Bajarib bo'lmadi") }
+            finally { inFlight.remove(d.id) }
+        }
     }
 
     fun delete(d: Dish) = viewModelScope.launch {

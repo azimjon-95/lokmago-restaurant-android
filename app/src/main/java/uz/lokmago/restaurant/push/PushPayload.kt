@@ -15,6 +15,8 @@ sealed interface PushMessage {
     data class CourierOffer(val assignmentId: String, val title: String, val body: String) : PushMessage
     /** Kuryer: taklif boshqa kuryer tomonidan olindi / yopildi — bildirishnoma va signal to'xtasin. */
     data class CourierOfferClosed(val assignmentId: String) : PushMessage
+    /** Kuryer: oddiy xabar — «Taom tayyor» (courier_ready: oddiy SMS ovozi + bir marta tebranish), buyurtma bekor / qaytarildi. */
+    data class CourierNotice(val type: String, val orderId: String, val title: String, val body: String) : PushMessage
     /** "Push tekshiruvi": no orderId, plain notification. */
     data class Test(val title: String?, val body: String?) : PushMessage
     data object Ignored : PushMessage
@@ -22,6 +24,7 @@ sealed interface PushMessage {
 
 object PushPayload {
     private val OBJECT_ID = Regex("^[0-9a-fA-F]{24}$")
+    private val COURIER_NOTICES = setOf("courier_ready", "courier_cancelled", "courier_released", "courier_notice")
     private const val MAX_TITLE = 120
     private const val MAX_BODY = 300
 
@@ -32,6 +35,11 @@ object PushPayload {
             val aid = data["assignmentId"]?.takeIf { OBJECT_ID.matches(it) } ?: return PushMessage.Ignored
             return if (type == "courier_offer") PushMessage.CourierOffer(aid, text(data["title"], MAX_TITLE) ?: "🛵 Yangi yetkazish", text(data["body"], MAX_BODY) ?: "")
             else PushMessage.CourierOfferClosed(aid)
+        }
+        if (type in COURIER_NOTICES) {
+            val oid = data["orderId"]?.takeIf { OBJECT_ID.matches(it) }.orEmpty()
+            val title = text(data["title"], MAX_TITLE) ?: return PushMessage.Ignored
+            return PushMessage.CourierNotice(type, oid, title, text(data["body"], MAX_BODY) ?: "")
         }
         val id = data["orderId"]?.takeIf { OBJECT_ID.matches(it) } ?: return PushMessage.Ignored
         return when (type) {

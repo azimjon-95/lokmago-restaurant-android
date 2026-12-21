@@ -9,6 +9,8 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import uz.lokmago.restaurant.data.local.Session
 import uz.lokmago.restaurant.data.local.SessionStore
 import uz.lokmago.restaurant.data.remote.LokmaApi
@@ -17,6 +19,8 @@ import uz.lokmago.restaurant.domain.DayStats
 import uz.lokmago.restaurant.domain.Fulfillment
 import uz.lokmago.restaurant.domain.Order
 import uz.lokmago.restaurant.domain.OrderStatus
+import uz.lokmago.restaurant.domain.PeriodReport
+import uz.lokmago.restaurant.domain.ReportPeriod
 import uz.lokmago.restaurant.domain.Review
 
 /** Restoran vaqti (server hisobotlari ham shu zonada). */
@@ -87,35 +91,80 @@ class OrderRepository @Inject constructor(private val api: LokmaApi) {
         return out.sortedByDescending { it.atMillis }
     }
 
-    suspend fun today(): DayStats = coroutineScope {
+    private class Cached<T>(val at: Long, val value: T)
+    private val statsCache = HashMap<String, Cached<PanelStatsDto>>()
+    private val hourlyCache = HashMap<String, Cached<List<Long>>>()
+    private val cacheLock = Mutex()
+
+    /**
+     * Server so'rovlarini kamaytirish: tugagan kunlar (kecha, oldingi davr) 10 daqiqa keshda; bugunni o'z ichiga olgan davr
+     * 4 soniya (Bosh sahifa + Hisobot bir vaqtda so'rasa — bitta so'rov). [force] — qo'lda yangilash: kesh o'tkazib yuboriladi.
+     */
+    private suspend fun stats(from: LocalDate, to: LocalDate, force: Boolean): PanelStatsDto {
+        val key = "$from|$to"
+        val ttl = if (to >= LocalDate.now(TASHKENT)) 4_000L else 10 * 60_000L
+        val now = System.currentTimeMillis()
+        if (!force || ttl > 4_000L) cacheLock.withLock { statsCache[key]?.takeIf { now - it.at < ttl }?.let { return it.value } }
+        val d = apiCall { api.stats(from.toString(), to.toString()) }
+        cacheLock.withLock { statsCache[key] = Cached(now, d); if (statsCache.size > 24) statsCache.keys.minByOrNull { statsCache[it]!!.at }?.let(statsCache::remove) }
+        return d
+    }
+
+    /** Soatlik savdo grafigi (bir kunlik davr): kunning yetkazilgan buyurtmalari. Xato bo'lsa — grafik yo'q, hisobot o'zi ishlayveradi. */
+    private suspend fun hourly(day: LocalDate, force: Boolean): List<Long>? {
+        val key = day.toString()
+        val ttl = if (day >= LocalDate.now(TASHKENT)) 20_000L else 10 * 60_000L
+        val now = System.currentTimeMillis()
+        if (!force) cacheLock.withLock { hourlyCache[key]?.takeIf { now - it.at < ttl }?.let { return it.value } }
+        val out = MutableList(24) { 0L }
+        try {
+            var cursor: String? = null
+            var pages = 0
+            do {
+                val page = apiCall { api.history(key, key, 200, cursor) }
+                page.items.filter { it.status == "delivered" }.forEach { o ->
+                    val at = o.createdAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return@forEach
+                    out[at.atZone(TASHKENT).hour] += o.total.roundToLong()
+                }
+                cursor = page.nextCursor; pages++
+            } while (page.hasMore && cursor != null && pages < 3)
+        } catch (e: AppError) { return null }
+        cacheLock.withLock { hourlyCache[key] = Cached(now, out) }
+        return out
+    }
+
+    /** Davr hisoboti: joriy davr (kerak) + oldingi davr (taqqoslash uchun, jim) + soatlik grafik (bir kunlik davrda). */
+    suspend fun report(period: ReportPeriod, force: Boolean = false, withHourly: Boolean = true): PeriodReport = coroutineScope {
         val today = LocalDate.now(TASHKENT)
-        val yesterday = today.minusDays(1)
-        val t = async { apiCall { api.stats(today.toString(), today.toString()) } }
-        val y = async { runCatching { apiCall { api.stats(yesterday.toString(), yesterday.toString()) } }.getOrNull() }
-        val h = async { runCatching { apiCall { api.history(today.toString(), today.toString()) } }.getOrNull() }
-        val s = t.await()
-        val prev = y.await()
-        val hourly = MutableList(24) { 0L }
-        h.await()?.items.orEmpty().filter { it.status == "delivered" }.forEach { o ->
-            val at = o.createdAt?.let { runCatching { Instant.parse(it) }.getOrNull() } ?: return@forEach
-            hourly[at.atZone(TASHKENT).hour] += o.total.roundToLong()
-        }
-        val revenue = s.delivered.total.roundToLong()
-        val prevRevenue = prev?.delivered?.total?.roundToLong() ?: 0L
-        DayStats(
-            ordersCount = s.created.count,
-            ordersDelta = if (prev != null) s.created.count - prev.created.count else 0,
-            revenue = revenue,
-            revenueDeltaPct = if (prevRevenue > 0) ((revenue - prevRevenue) * 100.0 / prevRevenue).roundToInt() else 0,
-            waiting = s.created.byStatus["pending"] ?: 0,
-            cashCount = s.delivered.byPayment.cash.count,
-            cardCount = s.delivered.byPayment.card.count,
-            cashRevenue = s.delivered.byPayment.cash.total.roundToLong(),
-            cardRevenue = s.delivered.byPayment.card.total.roundToLong(),
-            hourly = hourly,
+        val (from, to) = period.range(today)
+        val (pf, pt) = period.previous(today)
+        val cur = async { stats(from, to, force) }
+        val prev = async { runCatching { stats(pf, pt, force = false) }.getOrNull() }
+        val hr = async { if (withHourly && period.singleDay) hourly(from, force) else null }
+        val s = cur.await(); val p = prev.await()
+        PeriodReport(
+            period = period,
+            created = s.created.count, waiting = s.created.byStatus["pending"] ?: 0, byStatus = s.created.byStatus,
+            delivered = s.delivered.count, revenue = s.delivered.total.roundToLong(), foodTotal = s.delivered.foodTotal.roundToLong(),
+            deliveryFee = s.delivered.deliveryFee.roundToLong(), payout = s.delivered.restaurantPayout.roundToLong(), legacyOrders = s.delivered.legacyOrders,
+            cashCount = s.delivered.byPayment.cash.count, cashRevenue = s.delivered.byPayment.cash.total.roundToLong(),
+            cardCount = s.delivered.byPayment.card.count, cardRevenue = s.delivered.byPayment.card.total.roundToLong(),
+            deliveryCount = s.delivered.byFulfillment.delivery.count, deliveryRevenue = s.delivered.byFulfillment.delivery.total.roundToLong(),
+            pickupCount = s.delivered.byFulfillment.pickup.count, pickupRevenue = s.delivered.byFulfillment.pickup.total.roundToLong(),
+            cancelled = s.cancelled.count, truncated = s.truncated,
+            prevCreated = p?.created?.count, prevRevenue = p?.delivered?.total?.roundToLong(),
+            hourly = hr.await(),
         )
     }
-}
+
+    /** Bosh sahifa kartalari uchun: bugungi hisobot, soatlik grafiksiz (qo'shimcha so'rov yo'q). */
+    suspend fun today(): DayStats = report(ReportPeriod.TODAY, withHourly = false).toDayStats()
+
+    /** Davrdagi bekor qilingan buyurtmalar (oxirgi 50 ta) — sabab bilan. */
+    suspend fun cancelledOrders(period: ReportPeriod): List<Order> {
+        val (from, to) = period.range(LocalDate.now(TASHKENT))
+        return apiCall { api.history(from.toString(), to.toString(), 50, null, OrderStatus.CANCELLED.api) }.items.map { it.toDomain() }
+    }}
 
 @Singleton
 class AuthRepository @Inject constructor(private val api: LokmaApi, private val session: SessionStore) {

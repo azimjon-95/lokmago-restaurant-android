@@ -87,7 +87,14 @@ class AppViewModel @Inject constructor(
     fun deferHead() = coordinator.deferHead()
     fun minimize() { hidden.value = true }
     fun showAlert() { hidden.value = false }
-    fun sync() { viewModelScope.launch { coordinator.syncPending(); menu.reconcile(); devices.ensureRegistered(); devices.syncPolicy() } }
+    private var lastSync = 0L
+    /** Ilovaga qaytganda: 20 soniyada ko'pi bilan bir marta (tez-tez almashtirishda 5 ta so'rov takrorlanmasin). [force] — qo'lda. */
+    fun sync(force: Boolean = false) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (!force && now - lastSync < 20_000L) return
+        lastSync = now
+        viewModelScope.launch { coordinator.syncPending(); menu.reconcile(); devices.ensureRegistered(); devices.syncPolicy() }
+    }
     /** Sliding session: a restaurant that keeps using the app is never asked for its password again. */
     fun refreshSession() { viewModelScope.launch { auth.refreshIfStale() } }
     fun logout() { viewModelScope.launch { coordinator.logout(); sessionStore.setRole(null) } }      // after logout the first screen is the Restoran / Kuryer choice

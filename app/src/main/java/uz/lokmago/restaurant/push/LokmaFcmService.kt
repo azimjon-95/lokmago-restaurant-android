@@ -53,11 +53,16 @@ class LokmaFcmService : FirebaseMessagingService() {
                 return
             }
             is PushMessage.CourierOfferClosed -> { courierAlerts.onClosed(m.assignmentId); courierNotifier.cancel(m.assignmentId); return }
+            is PushMessage.CourierNotice -> {
+                if (session.courierToken == null) return
+                courierNotifier.notifyNotice(m.type, m.orderId, m.title, m.body)      // ready: oddiy SMS ovozi + bir marta tebranish
+                return
+            }
             else -> Unit
         }
         if (session.token == null) return                       // logged out: ignore
         when (m) {
-            is PushMessage.CourierOffer, is PushMessage.CourierOfferClosed -> Unit
+            is PushMessage.CourierOffer, is PushMessage.CourierOfferClosed, is PushMessage.CourierNotice -> Unit
             is PushMessage.Test -> coordinator.onTestPush(m.title, m.body)
             is PushMessage.NewOrder -> {
                 session.serverSound = m.sound; session.serverVibration = m.vibration      // admin policy, applied to this alarm right away
