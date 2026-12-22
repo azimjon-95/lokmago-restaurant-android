@@ -25,6 +25,20 @@ class SessionAndDeliveryTest {
         assertEquals(Pair(null, null), SessionRules.parseError("not json"))
     }
 
+    private fun v(status: Int, body: String?) = SessionRules.verdict(status, body)
+    @Test fun `confirm call 2xx means the session is still valid`() = assertEquals(SessionRules.Verdict.VALID, v(200, "{}"))
+    @Test fun `confirm call rejected by our server with json error ends the session`() {
+        assertEquals(SessionRules.Verdict.INVALID, v(401, """{"error":"Sessiya yaroqsiz","code":"SESSION_INVALID"}"""))
+        assertEquals(SessionRules.Verdict.INVALID, v(403, """{"error":"Akkaunt bloklangan"}"""))
+    }
+    @Test fun `proxy pages, rate limits, server errors and security layer never end the session`() {
+        assertEquals(SessionRules.Verdict.UNKNOWN, v(401, "<html>Unauthorized</html>"))
+        assertEquals(SessionRules.Verdict.UNKNOWN, v(401, null))
+        assertEquals(SessionRules.Verdict.UNKNOWN, v(429, """{"error":"Ko'p so'rov"}"""))
+        assertEquals(SessionRules.Verdict.UNKNOWN, v(502, null))
+        assertEquals(SessionRules.Verdict.UNKNOWN, v(401, """{"error":"x","code":"SIGNATURE_STALE"}"""))
+    }
+
     private fun o(f: Fulfillment = Fulfillment.DELIVERY, lokma: Boolean = false, self: Boolean = false, c: CourierInfo? = null) = Order(
         id = "1", number = "1", status = OrderStatus.NEW, createdAtMillis = 0, fulfillment = f, payment = Payment.CARD,
         itemsCount = 1, subtotal = 1, deliveryFee = 0, total = 1, courier = c, lokmaDelivers = lokma, selfDelivery = self)

@@ -29,6 +29,21 @@ object SessionRules {
         }
     }
 
+    enum class Verdict { VALID, INVALID, UNKNOWN }
+
+    /**
+     * Kirishni tugatishdan OLDIN qayta tekshirish natijasi (yengil «sessiyani yangilash» so'rovi). Faqat serverning O'Z JSON xatosi
+     * (`error` maydoni bor 401/403) INVALID: proksi/captive portal/CDN sahifasi, 429, 5xx, tarmoq — UNKNOWN (kirish saqlanadi).
+     * 2xx — token yaroqli, avvalgi 401 tasodifiy bo'lgan.
+     */
+    fun verdict(status: Int, body: String?): Verdict {
+        if (status in 200..299) return Verdict.VALID
+        if (status != 401 && status != 403) return Verdict.UNKNOWN
+        val (code, text) = parseError(body)
+        if (code in NOT_A_SESSION_END || text == null) return Verdict.UNKNOWN
+        return Verdict.INVALID
+    }
+
     /** Server xato tanasidan `code` va `error` (org.json'siz: JVM'da ham ishlaydi). */
     fun parseError(body: String?): Pair<String?, String?> {
         if (body.isNullOrBlank()) return null to null

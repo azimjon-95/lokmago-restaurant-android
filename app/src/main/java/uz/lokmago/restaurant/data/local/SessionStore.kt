@@ -18,12 +18,7 @@ data class CourierSession(val token: String, val name: String, val login: String
 /** JWT + identity live in EncryptedSharedPreferences (Android Keystore–backed). */
 @Singleton
 class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
-    private val prefs: SharedPreferences = EncryptedSharedPreferences.create(
-        ctx, "lokmago_session",
-        MasterKey.Builder(ctx).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
-        EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-        EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
-    )
+    private val prefs: SharedPreferences = openPrefs(ctx)
 
     private val _session = MutableStateFlow(read())
     val session: StateFlow<Session?> = _session.asStateFlow()
@@ -169,6 +164,26 @@ class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
     }
 
     private companion object {
+        private const val FILE = "lokmago_session"
+
+        private fun encrypted(ctx: Context): SharedPreferences = EncryptedSharedPreferences.create(
+            ctx, FILE,
+            MasterKey.Builder(ctx).setKeyScheme(MasterKey.KeyScheme.AES256_GCM).build(),
+            EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+            EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
+        )
+
+        /**
+         * Ba'zi telefonlarda (OS yangilanishi, ekran qulfi o'zgarishi, ishlab chiqaruvchi qobig'i) Android Keystore kaliti buziladi:
+         * shifrlangan fayl ochilmaydi, ilova qulaydi yoki kirish yo'qoladi. Shunda: faylni tozalab qayta urinamiz; u ham bo'lmasa
+         * ilova-ichki (boshqa ilovalar o'qiy olmaydigan, zaxiraga tushmaydigan) oddiy xotiraga o'tamiz: ilova ishlashda davom etadi.
+         */
+        private fun openPrefs(ctx: Context): SharedPreferences = try {
+            encrypted(ctx)
+        } catch (e: Throwable) {
+            runCatching { ctx.deleteSharedPreferences(FILE) }
+            try { encrypted(ctx) } catch (e2: Throwable) { ctx.getSharedPreferences("${FILE}_fallback", Context.MODE_PRIVATE) }
+        }
         const val COURIER_CACHE_MAX_MS = 6L * 60 * 60 * 1000
         const val K_TOKEN = "token"; const val K_RNAME = "rname"; const val K_LOGIN = "login"
         const val K_DEVICE = "device"; const val K_FCM = "fcm"

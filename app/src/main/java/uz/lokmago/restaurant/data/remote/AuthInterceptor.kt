@@ -21,7 +21,9 @@ class AuthInterceptor(private val session: SessionStore) : Interceptor {
             val (code, text) = SessionRules.parseError(runCatching { res.peekBody(4096).string() }.getOrNull())
             val reason = SessionRules.endReason(res.code, code, text, hadToken = true, isLoginCall = req.url.encodedPath.endsWith("auth/login"))
             // ifToken: aynan shu so'rov yuborilgan token hali joriy bo'lsa — kechikkan eski so'rov yangi kirishni o'chirmasin
-            if (reason != null) session.expire(ifToken = token, reason = reason)
+            if (reason != null && SessionVerifier.check(SessionVerifier.RESTAURANT_PATH, token) == SessionRules.Verdict.INVALID) {
+                session.expire(ifToken = token, reason = reason)
+            }
         }
         return res
     }
