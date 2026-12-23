@@ -63,6 +63,8 @@ data class OrdersUi(val tab: Int = 0, val all: List<Order> = emptyList(), val lo
 @HiltViewModel
 class OrdersViewModel @Inject constructor(private val repo: OrderRepository, coordinator: OrderCoordinator) : ViewModel() {
     val ui = MutableStateFlow(OrdersUi())
+    // DIQQAT: init'dan OLDIN e'lon qilinadi — viewModelScope.launch darhol (Main.immediate) ishlaydi, aks holda resync hali null bo'lib ilova qulaydi
+    private val resync = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     init {
         load()
         // To'liq buyurtma kelsa — ro'yxatda o'sha qator almashtiriladi (server so'rovisiz); faqat qisqa xabar bo'lsa qayta o'qiladi (jamlangan)
@@ -70,7 +72,6 @@ class OrdersViewModel @Inject constructor(private val repo: OrderRepository, coo
         viewModelScope.launch { coordinator.arrivals.collect { patch(it) } }
         viewModelScope.launch { resync.debounce(1_200).collect { load(silent = true) } }
     }
-    private val resync = MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private fun patch(o: Order) {
         val cur = ui.value.all
         if (cur.isEmpty() || o.id.isBlank()) { resync.tryEmit(Unit); return }
