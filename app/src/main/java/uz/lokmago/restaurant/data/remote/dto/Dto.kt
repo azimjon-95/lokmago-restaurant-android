@@ -211,7 +211,7 @@ fun OrderDto.toReview(): Review? {
 )
 /** GET /panel/app-update va /courier-app/app-update: admin e'lon qilgan joriy versiya (Google Play). current = null — e'lon yo'q. */
 @Serializable data class AppUpdateInfo(
-    val versionCode: Long = 0, val versionName: String = "", val playUrl: String = "", val notes: List<String> = emptyList(), val mandatory: Boolean = false,
+    val versionCode: Long = 0, val versionName: String = "", val playUrl: String = "", val apkUrl: String = "", val notes: List<String> = emptyList(), val mandatory: Boolean = false,
 )
 @Serializable data class AppUpdateRes(val current: AppUpdateInfo? = null)
 /** "Push yetib keldi" (received) / "bildirishnoma bosildi" (opened) — server jurnalida SENT dan RECEIVED/OPENED ga o'tadi. */

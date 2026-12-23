@@ -88,4 +88,11 @@ class PushPayloadTest {
         assertEquals(PushMessage.Ignored, PushPayload.parse(mapOf("type" to "app_update")))
         assertNotNull(PushPayload.safePlayUrl("market://details?id=uz.lokmago.restaurant"))
     }
+
+    @Test fun apkUrlOnlyHttpsApk() {
+        assertNotNull(PushPayload.safeApkUrl("https://files.example.uz/app/lgo-1.2.0.apk"))
+        assertNotNull(PushPayload.safeApkUrl("https://files.example.uz/a.apk?v=2"))
+        listOf("http://x.uz/a.apk", "https://x.uz/a.zip", "https://u:p@x.uz/a.apk", "https://x.uz@evil.com/a.apk", "javascript:alert(1)", "https://x.uz/a b.apk", "", null)
+            .forEach { assertNull(PushPayload.safeApkUrl(it)) }
+    }
 }

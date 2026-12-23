@@ -68,5 +68,11 @@ object PushPayload {
         return u.takeIf { it.length <= 300 && (Regex("^https://play\\.google\\.com/store/apps/details\\?id=[\\w.]+(&[\\w=.%-]*)?$").matches(it) || Regex("^market://details\\?id=[\\w.]+(&[\\w=.%-]*)?$").matches(it)) }
     }
 
+    /** APK havolasi: faqat https://host/…/fayl.apk (login@ va bo'sh joysiz). Brauzerda ochiladi — o'rnatishni foydalanuvchi o'zi tasdiqlaydi. */
+    fun safeApkUrl(v: String?): String? {
+        val u = v?.trim().orEmpty()
+        return u.takeIf { it.length <= 300 && Regex("^https://[A-Za-z0-9.-]+(:\\d{1,5})?/[^\\s?#@]*\\.apk(\\?[^\\s#@]*)?$", RegexOption.IGNORE_CASE).matches(it) }
+    }
+
     private fun text(v: String?, max: Int): String? = v?.trim()?.take(max)?.takeIf { it.isNotEmpty() }
 }

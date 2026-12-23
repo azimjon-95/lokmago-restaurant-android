@@ -96,6 +96,7 @@ private fun RoleCard(icon: Int, title: String, hint: String, accent: androidx.co
 fun UpdateDialog(info: uz.lokmago.restaurant.data.remote.dto.AppUpdateInfo, onLater: () -> Unit) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val url = uz.lokmago.restaurant.push.PushPayload.safePlayUrl(info.playUrl)
+    val apk = uz.lokmago.restaurant.push.PushPayload.safeApkUrl(info.apkUrl)
     val later: (@Composable () -> Unit)? = if (info.mandatory) null else {
         { androidx.compose.material3.TextButton(onClick = onLater) { Text("Keyinroq", color = Lg.Muted) } }
     }
@@ -110,11 +111,16 @@ fun UpdateDialog(info: uz.lokmago.restaurant.data.remote.dto.AppUpdateInfo, onLa
                     Text("Nimalar yangi:", color = Lg.Muted, fontSize = 13.sp)
                     info.notes.forEach { Text("• $it", color = Lg.Text, fontSize = 14.sp) }
                 } else Text("Yangi imkoniyatlar va tuzatishlar.", color = Lg.Text, fontSize = 14.sp)
+                if (apk != null) {
+                    androidx.compose.material3.TextButton(onClick = { runCatching { ctx.startActivity(uz.lokmago.restaurant.update.AppUpdateNotifier.playIntent(apk)) } }) {
+                        Text("APK yuklab olish (Google Play'siz)", color = Lg.Muted, fontSize = 13.sp)
+                    }
+                }
             }
         },
         confirmButton = {
             androidx.compose.material3.TextButton(onClick = { if (url != null) runCatching { ctx.startActivity(uz.lokmago.restaurant.update.AppUpdateNotifier.playIntent(url)) } }) {
-                Text("Yangilash", color = Lg.GreenText, fontWeight = FontWeight.Bold)
+                Text(if (url != null) "Google Play" else "Yangilash", color = Lg.GreenText, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = later,
