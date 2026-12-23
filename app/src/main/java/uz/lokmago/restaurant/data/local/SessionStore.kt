@@ -42,7 +42,7 @@ class SessionStore @Inject constructor(@ApplicationContext private val ctx: Cont
     val lastLogin: String get() = prefs.getString(K_LAST_LOGIN, "") ?: ""
 
     /** Nima uchun chiqarildi («Akkaunt bloklangan...»): login ekranida ko'rsatiladi; yangi kirishda yoki yopilganda o'chadi. */
-    private val _endReason = MutableStateFlow(prefs.getString(K_END_REASON, null))
+    private val _endReason = MutableStateFlow(prefs.getString(K_END_REASON, null) ?: diagNote(ctx, prefs.getString(K_TOKEN, null) != null))
     val endReason: StateFlow<String?> = _endReason.asStateFlow()
     fun clearEndReason() { prefs.edit().remove(K_END_REASON).apply(); _endReason.value = null }
 
@@ -211,11 +211,32 @@ class SessionStore @Inject constructor(@ApplicationContext private val ctx: Cont
          * shifrlangan fayl ochilmaydi, ilova qulaydi yoki kirish yo'qoladi. Shunda: faylni tozalab qayta urinamiz; u ham bo'lmasa
          * ilova-ichki (boshqa ilovalar o'qiy olmaydigan, zaxiraga tushmaydigan) oddiy xotiraga o'tamiz: ilova ishlashda davom etadi.
          */
-        private fun openPrefs(ctx: Context): SharedPreferences = try {
-            encrypted(ctx)
-        } catch (e: Throwable) {
+        private fun openPrefs(ctx: Context): SharedPreferences {
+            val diag = ctx.getSharedPreferences(DIAG, Context.MODE_PRIVATE)
+            // Oldin zaxira xotira tanlangan bo'lsa — shunda qolamiz: ikki xotira orasida «sakramaydi» (aks holda kirish yo'qolib qolardi).
+            if (diag.getBoolean("fallback", false)) return ctx.getSharedPreferences("${FILE}_fallback", Context.MODE_PRIVATE)
+            // Vaqtinchalik xato (telefon yangi yoqilgan/ochilmagan paytda Keystore tayyor emas) kirishni O'CHIRMASIN: avval qayta urinamiz.
+            var err: Throwable? = null
+            for (i in 0 until 3) {
+                try { return encrypted(ctx) } catch (e: Throwable) { err = e; if (i < 2) runCatching { Thread.sleep(400) } }
+            }
+            // Doimiy xato: fayl buzilgan — tozalab qayta urinamiz (kirish yo'qoladi; sababi login ekranida aytiladi).
             runCatching { ctx.deleteSharedPreferences(FILE) }
-            try { encrypted(ctx) } catch (e2: Throwable) { ctx.getSharedPreferences("${FILE}_fallback", Context.MODE_PRIVATE) }
+            return try {
+                encrypted(ctx).also { diag.edit().putString("note", "Telefon xavfsiz xotirasi (Keystore) buzilgan edi — tozalandi. Kod: ${err?.javaClass?.simpleName}").apply() }
+            } catch (e2: Throwable) {
+                diag.edit().putBoolean("fallback", true).putString("note", "Telefon xavfsiz xotirasi (Keystore) ishlamayapti — oddiy xotiraga o'tildi, parol eslab qolinmaydi. Kod: ${e2.javaClass.simpleName}").apply()
+                ctx.getSharedPreferences("${FILE}_fallback", Context.MODE_PRIVATE)
+            }
+        }
+        private const val DIAG = "lokmago_session_diag"
+
+        /** Xotira tiklangani haqida bir martalik izoh (sir emas — faqat xato turi). Kirish bor bo'lsa ko'rsatilmaydi. */
+        fun diagNote(ctx: Context, hasSession: Boolean): String? {
+            val d = ctx.getSharedPreferences(DIAG, Context.MODE_PRIVATE)
+            val n = d.getString("note", null) ?: return null
+            if (!d.getBoolean("fallback", false)) d.edit().remove("note").apply()
+            return if (hasSession) null else n
         }
         const val COURIER_CACHE_MAX_MS = 6L * 60 * 60 * 1000
         const val K_TOKEN = "token"; const val K_RNAME = "rname"; const val K_LOGIN = "login"
