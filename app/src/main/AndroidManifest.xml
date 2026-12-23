@@ -127,5 +127,15 @@
                 <action android:name="uz.lokmago.restaurant.action.ACCEPT_ORDER" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".alert.ReservationActionReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="uz.lokmago.restaurant.action.RESERVATION_ACCEPT" />
+                <action android:name="uz.lokmago.restaurant.action.RESERVATION_REJECT" />
+                <action android:name="uz.lokmago.restaurant.action.MORNING_ALL_OK" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

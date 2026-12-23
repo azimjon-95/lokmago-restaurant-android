@@ -11,6 +11,8 @@ import uz.lokmago.restaurant.courier.COfferDto
 import uz.lokmago.restaurant.courier.CStepReq
 import uz.lokmago.restaurant.data.remote.dto.OrderDto
 import uz.lokmago.restaurant.data.remote.dto.DeviceRegisterRequest
+import uz.lokmago.restaurant.data.remote.dto.ReservationDto
+import uz.lokmago.restaurant.data.remote.dto.ReservationStatusReq
 
 /**
  * Regression: the server rejected EVERY Android push registration with 400 «Token yoki platforma noto'g'ri», because kotlinx dropped
@@ -120,5 +122,21 @@ class ApiJsonTest {
     @Test fun `real accept response from the server decodes`() {
         val r = ApiJson.decodeFromString<uz.lokmago.restaurant.courier.CAcceptRes>("""{"ok":true,"active":{"id":"6b245a971c93f7354c53fb28","orderId":"6b245a971c93f7354c53fb28","kind":"pool","orderCode":"21","assignedAt":"2026-12-17T21:56:39.740Z","status":"ready","stage":"to_restaurant","pickedUp":false,"canPickup":true,"canDeliver":false,"restaurantName":"Osh markazi","restaurantAddress":"","restaurantPhone":"","restaurantLat":null,"restaurantLng":null,"customerHidden":true,"customerName":"","customerPhone":"","addressLabel":"Pop tumani","addressNote":"","lat":null,"lng":null,"items":[{"name":"Osh","quantity":2}],"itemsSummary":"2× Osh","note":"","deliveryFee":0,"earningSom":0,"freeDelivery":false,"isPaid":false,"collectAmount":133000,"paymentMethod":"cash","payRestaurantSom":103000,"restaurantPaid":false,"etaMin":null,"distanceM":null,"atRestaurant":false,"nearCustomer":false,"legToCustomerMin":null,"legToCustomerM":null,"readyAt":null,"acceptedAt":null},"earningsHidden":true}""")
         assertEquals(103000L, r.active?.payRestaurantSom)
+    }
+
+    @Test fun `reservation list from the server parses, unknown and missing fields are fine`() {
+        val json = """[{"id":"6716f0a1b2c3d4e5f6a7b8c9","name":"Ali","phone":"+998901234567","date":"2026-12-25","time":"19:30","guests":6,
+            "note":"","status":"pending","preOrder":[{"name":"Osh","quantity":2}],"trust":"ok","scheduledAt":"2026-12-25T14:30:00.000Z","extra":1},
+            {"id":"6716f0a1b2c3d4e5f6a7b8ca","status":"confirmed"}]"""
+        val list = ApiJson.decodeFromString<List<ReservationDto>>(json)
+        assertEquals(2, list.size)
+        assertEquals(6, list[0].guests); assertEquals("Osh", list[0].preOrder[0].name); assertEquals(2, list[0].preOrder[0].quantity)
+        assertEquals("", list[1].name); assertEquals(0, list[1].guests); assertTrue(list[1].preOrder.isEmpty())
+    }
+
+    @Test fun `reservation status request omits a null reason`() {
+        val s = ApiJson.encodeToString(ReservationStatusReq("rejected"))
+        assertTrue(s, s.contains("\"status\":\"rejected\"")); assertFalse(s, s.contains("reason"))
+        assertTrue(ApiJson.encodeToString(ReservationStatusReq("rejected", "Stol band")).contains("\"reason\":\"Stol band\""))
     }
 }

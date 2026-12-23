@@ -92,13 +92,19 @@ class MainActivity : ComponentActivity() {
     private fun handle(i: Intent?) {
         val id = i?.getStringExtra(EXTRA_ORDER_ID)
         val fromAlert = i?.getBooleanExtra(EXTRA_FROM_ALERT, false) == true
-        if (id == null && !fromAlert) return
+        val target = i?.getStringExtra(EXTRA_TARGET)?.takeIf { it in setOf(TARGET_RESERVATIONS, TARGET_STOP, TARGET_HOME) }
+        if (id == null && !fromAlert && target == null) return
         if (fromAlert) { setShowWhenLocked(true); setTurnScreenOn(true) }   // wake the phone for a new-order alert
-        openRequest.value = OpenRequest(id, fromAlert)
+        openRequest.value = OpenRequest(id, fromAlert, target = target)
     }
 
     companion object {
         const val EXTRA_ORDER_ID = "order_id"
         const val EXTRA_FROM_ALERT = "from_alert"
+        /** Bildirishnoma qayerni ochsin: bronlar ekrani / Stop List tabi / bosh sahifa. */
+        const val EXTRA_TARGET = "open_target"
+        const val TARGET_RESERVATIONS = "reservations"
+        const val TARGET_STOP = "stop"
+        const val TARGET_HOME = "home"
     }
 }

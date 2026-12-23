@@ -1,6 +1,8 @@
 package uz.lokmago.restaurant.ui.home
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -37,12 +39,13 @@ import uz.lokmago.restaurant.ui.theme.Dt
 import uz.lokmago.restaurant.ui.theme.Lg
 import uz.lokmago.restaurant.util.som
 
-data class HomeUi(val stats: DayStats? = null, val recent: List<Order> = emptyList(), val refreshing: Boolean = false, val error: String? = null)
+data class HomeUi(val stats: DayStats? = null, val recent: List<Order> = emptyList(), val refreshing: Boolean = false, val error: String? = null, val reservationsPending: Int = 0)
 
 @OptIn(FlowPreview::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repo: OrderRepository, private val coordinator: OrderCoordinator, session: SessionStore,
+    private val reservations: uz.lokmago.restaurant.data.repo.ReservationRepository,
 ) : ViewModel() {
     val ui = MutableStateFlow(HomeUi())
     val restaurant = session.session
@@ -61,6 +64,8 @@ class HomeViewModel @Inject constructor(
             val recent = repo.list(null).filter { it.status != OrderStatus.NEW }.take(5)
             ui.value = ui.value.copy(stats = stats, recent = recent, error = null)
         }.onFailure { ui.value = ui.value.copy(error = "Ma'lumotlarni yuklab bo'lmadi") }
+        // javob kutayotgan stol bronlari soni (xato bo'lsa — eski qiymat qoladi, asosiy ekranni buzmaydi)
+        runCatching { reservations.list().count { it.status == "pending" } }.onSuccess { ui.value = ui.value.copy(reservationsPending = it) }
     }
 }
 
@@ -68,7 +73,7 @@ class HomeViewModel @Inject constructor(
 @Composable
 fun HomeScreen(
     queue: OrderQueue.State, connection: Conn, notificationsOn: Boolean,
-    onOpenOrder: (String) -> Unit, onOpenAll: () -> Unit, onFixNotifications: () -> Unit, onBell: () -> Unit,
+    onOpenOrder: (String) -> Unit, onOpenAll: () -> Unit, onFixNotifications: () -> Unit, onBell: () -> Unit, onOpenReservations: () -> Unit = {},
     vm: HomeViewModel = hiltViewModel(),
 ) {
     val ui by vm.ui.collectAsStateWithLifecycle()
@@ -113,6 +118,22 @@ fun HomeScreen(
             if (connection == Conn.OFFLINE) item { Banner(R.drawable.ic_wifi_off, "Internet yo'q. Ulanish tiklanganda buyurtmalar avtomatik yangilanadi.", Lg.Red) }
             else if (connecting) item { Banner(R.drawable.ic_refresh, "Serverga ulanmoqda… Ulangach buyurtmalar darhol ko'rsatiladi.", Lg.Orange) }
             if (!notificationsOn) item { Banner(R.drawable.ic_warning, "Ogohlantirish to'liq sozlanmagan — yangi buyurtmani o'tkazib yuborishingiz mumkin. Sozlash uchun bosing.", Lg.Orange, onFixNotifications) }
+
+            // ---- stol bronlari: javob kutayotgani bo'lsa katta ogohlantirish ----
+            if (ui.reservationsPending > 0) item {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Dt.radiusCard)).background(Lg.Orange.copy(alpha = 0.16f))
+                        .border(2.dp, Lg.Orange, RoundedCornerShape(Dt.radiusCard)).clickable(onClick = onOpenReservations).padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    LgIcon(R.drawable.ic_calendar, Lg.Orange, 28.dp)
+                    Column(Modifier.weight(1f)) {
+                        Text("${ui.reservationsPending} ta yangi stol broni", color = Lg.Text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                        Text("Qabul qilish yoki rad etish uchun bosing", color = Lg.TextSecondary, fontSize = 13.sp)
+                    }
+                    LgIcon(R.drawable.ic_chevron_right, Lg.Orange, 20.dp)
+                }
+            }
 
             // ---- new orders waiting (queue order). Appears only while there is something to accept ----
             if (!queue.isEmpty) {

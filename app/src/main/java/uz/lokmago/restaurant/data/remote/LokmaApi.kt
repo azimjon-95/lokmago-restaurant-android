@@ -16,6 +16,11 @@ interface LokmaApi {
     @POST("panel/session/refresh") suspend fun refresh(): RefreshResponse
     /** Ilova nosozligi (CrashLog) — server xatolar logiga yozadi (RESTAURANT-CRASH). */
     @POST("panel/crash") suspend fun crash(@Body body: CrashReq)
+    /** Stol bronlari (restoran ilovasi uchun ixcham ro'yxat) va holatini o'zgartirish. */
+    @GET("panel/reservations/app") suspend fun reservations(): List<ReservationDto>
+    @PATCH("panel/reservations/{id}/status") suspend fun reservationStatus(@Path("id") id: String, @Body body: ReservationStatusReq)
+    /** Ertalabki eslatma: «Hammasi bor». */
+    @POST("panel/morning-check/all-ok") suspend fun morningAllOk()
     /** Admin e'lon qilgan joriy versiya (Google Play) — ilova o'z build raqami bilan solishtiradi. */
     @GET("panel/app-update") suspend fun appUpdate(): AppUpdateRes
 

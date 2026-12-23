@@ -60,7 +60,7 @@ class SettingsViewModel @Inject constructor(private val store: SettingsStore, pr
 }
 
 @Composable
-fun SettingsScreen(onLogout: () -> Unit, onOpenReport: () -> Unit = {}, onOpenReviews: () -> Unit = {}, vm: SettingsViewModel = hiltViewModel()) {
+fun SettingsScreen(onLogout: () -> Unit, onOpenReport: () -> Unit = {}, onOpenReviews: () -> Unit = {}, onOpenReservations: () -> Unit = {}, vm: SettingsViewModel = hiltViewModel()) {
     val cfg by vm.settings.collectAsStateWithLifecycle()
     val session by vm.session.collectAsStateWithLifecycle()
     val checks by vm.checks.collectAsStateWithLifecycle()
@@ -79,6 +79,7 @@ fun SettingsScreen(onLogout: () -> Unit, onOpenReport: () -> Unit = {}, onOpenRe
         Text("Sozlamalar", color = Lg.Text, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(top = 8.dp))
 
         Group("Biznes") {
+            Row2(R.drawable.ic_calendar, "Stol bronlari", "Qabul qilish va rad etish") { onOpenReservations() }
             Row2(R.drawable.ic_report, "Hisobot", "Savdo va grafiklar") { onOpenReport() }
             Row2(R.drawable.ic_message, "Mijozlar izohlari", "Baho va fikrlar", last = true) { onOpenReviews() }
         }

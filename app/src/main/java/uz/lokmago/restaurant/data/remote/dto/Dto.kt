@@ -227,3 +227,13 @@ fun OrderDto.toReview(): Review? {
     val cloudName: String, val apiKey: String, val timestamp: Long, val folder: String,
     val allowedFormats: String, val signature: String,
 )
+
+/** GET /api/panel/reservations/app — kutayotgan/tasdiqlangan stol bronlari (faqat o'z restorani). */
+@Serializable data class ReservationDto(
+    val id: String = "", val name: String = "", val phone: String = "", val date: String = "", val time: String = "",
+    val guests: Int = 0, val note: String = "", val status: String = "pending", val trust: String = "",
+    val preOrder: List<ReservationDishDto> = emptyList(), val scheduledAt: String? = null, val createdAt: String? = null,
+)
+@Serializable data class ReservationDishDto(val name: String = "", val quantity: Int = 1)
+/** PATCH /api/panel/reservations/{id}/status */
+@Serializable data class ReservationStatusReq(val status: String, val reason: String? = null)

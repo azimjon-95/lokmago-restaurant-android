@@ -19,6 +19,12 @@ sealed interface PushMessage {
     data class CourierNotice(val type: String, val orderId: String, val title: String, val body: String) : PushMessage
     /** Admin «Ilova versiyalari»dan: yangi versiya chiqdi. [url] — Google Play sahifasi (faqat xavfsiz havola o'tadi). */
     data class AppUpdate(val title: String, val body: String, val url: String, val versionCode: Long, val mandatory: Boolean) : PushMessage
+    /** Mijoz stol bron qildi: ovozli bildirishnoma. Telefon raqami pushda YO'Q — to'liq ma'lumot ilova ichida (autentifikatsiyali API). */
+    data class ReservationNew(val reservationId: String, val title: String, val body: String) : PushMessage
+    /** Bron qabul/rad/bekor qilindi (boshqa telefon yoki mijoz): signal to'xtasin. */
+    data class ReservationClosed(val reservationId: String) : PushMessage
+    /** Ish kuni boshidagi «Eslatma» (matn serverdan; [reminder] = soatlik takror). */
+    data class MorningCheck(val title: String, val body: String, val reminder: Boolean) : PushMessage
     /** "Push tekshiruvi": no orderId, plain notification. */
     data class Test(val title: String?, val body: String?) : PushMessage
     data object Ignored : PushMessage
@@ -29,6 +35,7 @@ object PushPayload {
     private val COURIER_NOTICES = setOf("courier_ready", "courier_cancelled", "courier_released", "courier_notice")
     private const val MAX_TITLE = 120
     private const val MAX_BODY = 300
+    private const val MAX_MORNING_BODY = 800      // to'rt qatorli eslatma
 
     fun parse(data: Map<String, String>): PushMessage {
         val type = data["type"] ?: return PushMessage.Ignored
@@ -38,6 +45,15 @@ object PushPayload {
                 data["versionCode"]?.toLongOrNull() ?: 0L, data["mandatory"] == "1")
         }
         if (type == "test") return PushMessage.Test(text(data["title"], MAX_TITLE), text(data["body"], MAX_BODY))
+        if (type == "reservation_new" || type == "reservation_closed") {
+            val rid = data["reservationId"]?.takeIf { OBJECT_ID.matches(it) } ?: return PushMessage.Ignored
+            return if (type == "reservation_new") PushMessage.ReservationNew(rid, text(data["title"], MAX_TITLE) ?: "🍽 Yangi stol broni", text(data["body"], MAX_BODY) ?: "")
+            else PushMessage.ReservationClosed(rid)
+        }
+        if (type == "morning_check") {
+            val body = text(data["body"], MAX_MORNING_BODY) ?: return PushMessage.Ignored
+            return PushMessage.MorningCheck(text(data["title"], MAX_TITLE) ?: "🔔 Eslatma", body, data["reminder"] == "1")
+        }
         if (type == "courier_offer" || type == "courier_offer_closed") {
             val aid = data["assignmentId"]?.takeIf { OBJECT_ID.matches(it) } ?: return PushMessage.Ignored
             return if (type == "courier_offer") PushMessage.CourierOffer(aid, text(data["title"], MAX_TITLE) ?: "🛵 Yangi yetkazish", text(data["body"], MAX_BODY) ?: "")

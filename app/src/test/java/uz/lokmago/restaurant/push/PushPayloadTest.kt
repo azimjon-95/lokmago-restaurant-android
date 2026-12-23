@@ -95,4 +95,20 @@ class PushPayloadTest {
         listOf("http://x.uz/a.apk", "https://x.uz/a.zip", "https://u:p@x.uz/a.apk", "https://x.uz@evil.com/a.apk", "javascript:alert(1)", "https://x.uz/a b.apk", "", null)
             .forEach { assertNull(PushPayload.safeApkUrl(it)) }
     }
+
+    @Test fun reservationPush() {
+        val m = PushPayload.parse(mapOf("type" to "reservation_new", "reservationId" to id, "title" to "🍽 Yangi stol broni", "body" to "Ali · 2026-12-25 19:30 · 6 kishi"))
+        assertEquals(PushMessage.ReservationNew(id, "🍽 Yangi stol broni", "Ali · 2026-12-25 19:30 · 6 kishi"), m)
+        assertEquals(PushMessage.ReservationClosed(id), PushPayload.parse(mapOf("type" to "reservation_closed", "reservationId" to id)))
+        // id API yo'liga tushadi: 24-hex bo'lmasa tashlanadi
+        assertEquals(PushMessage.Ignored, PushPayload.parse(mapOf("type" to "reservation_new", "reservationId" to "../x")))
+        assertEquals(PushMessage.Ignored, PushPayload.parse(mapOf("type" to "reservation_closed")))
+    }
+
+    @Test fun morningCheckPush() {
+        val body = "🍽 Birinchi.\n\n🛑 Ikkinchi."
+        assertEquals(PushMessage.MorningCheck("🔔 Eslatma", body, false), PushPayload.parse(mapOf("type" to "morning_check", "title" to "🔔 Eslatma", "body" to body, "reminder" to "0")))
+        assertTrue((PushPayload.parse(mapOf("type" to "morning_check", "body" to body, "reminder" to "1")) as PushMessage.MorningCheck).reminder)
+        assertEquals(PushMessage.Ignored, PushPayload.parse(mapOf("type" to "morning_check", "body" to "  ")))
+    }
 }

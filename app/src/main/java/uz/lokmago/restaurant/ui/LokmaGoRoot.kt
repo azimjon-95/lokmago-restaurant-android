@@ -37,13 +37,15 @@ import uz.lokmago.restaurant.ui.login.LoginScreen
 import uz.lokmago.restaurant.ui.menu.MenuScreen
 import uz.lokmago.restaurant.ui.menu.StopListScreen
 import uz.lokmago.restaurant.ui.reviews.ReviewsScreen
+import uz.lokmago.restaurant.MainActivity
 import uz.lokmago.restaurant.ui.orders.OrdersScreen
+import uz.lokmago.restaurant.ui.reservations.ReservationsScreen
 import uz.lokmago.restaurant.ui.report.ReportScreen
 import uz.lokmago.restaurant.ui.settings.SettingsScreen
 import uz.lokmago.restaurant.ui.theme.Lg
 import androidx.compose.runtime.saveable.rememberSaveable
 
-data class OpenRequest(val orderId: String?, val fromAlert: Boolean, val nonce: Long = System.nanoTime())
+data class OpenRequest(val orderId: String?, val fromAlert: Boolean, val nonce: Long = System.nanoTime(), val target: String? = null)
 
 @Composable
 fun LokmaGoRoot(
@@ -71,6 +73,7 @@ fun LokmaGoRoot(
     val ready by updateReady.collectAsStateWithLifecycle()
     val blocking by updateBlocking.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
+    var stopJump by remember { mutableIntStateOf(0) }                    // «Stopga qo'yish» (ertalabki eslatma) → Stop List tabi
 
     val notificationsOn = readinessItems.all { it.ok }                       // true until the first check
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.refreshReadiness() }   // back from system settings → recheck
@@ -92,6 +95,8 @@ fun LokmaGoRoot(
         val r = req ?: return@LaunchedEffect
         if (session == null) return@LaunchedEffect
         if (r.fromAlert) vm.showAlert()
+        else if (r.target == MainActivity.TARGET_RESERVATIONS) { vm.minimize(); if (nav.currentDestination?.route != "reservations") nav.navigate("reservations") }
+        else if (r.target == MainActivity.TARGET_STOP) { vm.minimize(); stopJump++ }
         else if (r.orderId != null) { vm.minimize(); nav.navigate("order/${r.orderId}") }
     }
 
@@ -102,13 +107,14 @@ fun LokmaGoRoot(
                 composable("main") {
                     MainTabs(
                         queue = queue, connection = connection, notificationsOn = notificationsOn, stoppedCount = stoppedCount,
-                        onOpenReport = { nav.navigate("report") }, onOpenReviews = { nav.navigate("reviews") },
+                        onOpenReport = { nav.navigate("report") }, onOpenReviews = { nav.navigate("reviews") }, onOpenReservations = { nav.navigate("reservations") }, stopJump = stopJump,
                         onOpenOrder = { nav.navigate("order/$it") }, onLogout = vm::logout,
                         onFixNotifications = { vm.refreshReadiness(); vm.showPermissions.value = true },
                     )
                 }
                 composable("order/{id}") { Box(Modifier.statusBarsPadding()) { OrderDetailScreen(onBack = { nav.popBackStack() }) } }
                 composable("report") { Box(Modifier.statusBarsPadding()) { ReportScreen(onBack = { nav.popBackStack() }) } }
+                composable("reservations") { Box(Modifier.statusBarsPadding()) { ReservationsScreen(onBack = { nav.popBackStack() }) } }
                 composable("reviews") { Box(Modifier.statusBarsPadding()) { ReviewsScreen(onBack = { nav.popBackStack() }) } }
             }
             if (alertVisible) AlertScreen(
@@ -129,18 +135,19 @@ private enum class Tab(val label: String, val icon: Int) {
 @Composable
 private fun MainTabs(
     queue: uz.lokmago.restaurant.domain.OrderQueue.State, connection: Conn, notificationsOn: Boolean,
-    stoppedCount: Int, onOpenReport: () -> Unit, onOpenReviews: () -> Unit,
+    stoppedCount: Int, onOpenReport: () -> Unit, onOpenReviews: () -> Unit, onOpenReservations: () -> Unit, stopJump: Int,
     onOpenOrder: (String) -> Unit, onLogout: () -> Unit, onFixNotifications: () -> Unit,
 ) {
     var tab by rememberSaveable { mutableStateOf(Tab.HOME) }
+    LaunchedEffect(stopJump) { if (stopJump > 0) tab = Tab.STOP }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         Box(Modifier.weight(1f)) {
             when (tab) {
-                Tab.HOME -> HomeScreen(queue, connection, notificationsOn, onOpenOrder, { tab = Tab.ORDERS }, onFixNotifications, { tab = Tab.ORDERS })
+                Tab.HOME -> HomeScreen(queue, connection, notificationsOn, onOpenOrder, { tab = Tab.ORDERS }, onFixNotifications, { tab = Tab.ORDERS }, onOpenReservations)
                 Tab.ORDERS -> OrdersScreen(onOpenOrder, queue.size, { })
                 Tab.MENU -> MenuScreen()
                 Tab.STOP -> StopListScreen(onOpenMenu = { tab = Tab.MENU })
-                Tab.PROFILE -> SettingsScreen(onLogout, onOpenReport, onOpenReviews)
+                Tab.PROFILE -> SettingsScreen(onLogout, onOpenReport, onOpenReviews, onOpenReservations)
             }
         }
         FloatingTabBar(

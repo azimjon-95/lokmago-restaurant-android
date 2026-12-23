@@ -25,6 +25,7 @@ class LokmaFcmService : FirebaseMessagingService() {
     @Inject lateinit var courierRegistrar: uz.lokmago.restaurant.courier.CourierDeviceRegistrar
     @Inject lateinit var courierNotifier: uz.lokmago.restaurant.courier.CourierNotifier
     @Inject lateinit var courierAlerts: uz.lokmago.restaurant.courier.CourierOfferAlerts
+    @Inject lateinit var reservationNotifier: uz.lokmago.restaurant.alert.ReservationNotifier
 
     /** The token rotated (reinstall, data cleared, Google decided): remember it and tell the server (retries by itself). */
     override fun onNewToken(token: String) {
@@ -68,6 +69,9 @@ class LokmaFcmService : FirebaseMessagingService() {
         if (session.token == null) return                       // logged out: ignore
         when (m) {
             is PushMessage.CourierOffer, is PushMessage.CourierOfferClosed, is PushMessage.CourierNotice, is PushMessage.AppUpdate -> Unit
+            is PushMessage.ReservationNew -> reservationNotifier.notifyNewReservation(m.reservationId, m.title, m.body)
+            is PushMessage.ReservationClosed -> reservationNotifier.cancelReservation(m.reservationId)
+            is PushMessage.MorningCheck -> reservationNotifier.notifyMorning(m.title, m.body, m.reminder)
             is PushMessage.Test -> coordinator.onTestPush(m.title, m.body)
             is PushMessage.NewOrder -> {
                 session.serverSound = m.sound; session.serverVibration = m.vibration      // admin policy, applied to this alarm right away
