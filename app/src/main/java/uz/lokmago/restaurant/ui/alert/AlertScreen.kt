@@ -86,8 +86,10 @@ fun AlertScreen(
         Row(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalAlignment = Alignment.CenterVertically) {
             Meta(R.drawable.ic_utensils, "${head.itemsCount} ta taom")
             Meta(if (head.payment.name == "CARD") R.drawable.ic_card else R.drawable.ic_cash, "${head.payment.label} to'lov")
-            Meta(if (head.fulfillment.name == "DELIVERY") R.drawable.ic_delivery else R.drawable.ic_bag, head.deliveryWhoTitle() ?: head.fulfillment.label)
+            if (head.deliveryWhoTitle() == null) Meta(R.drawable.ic_bag, head.fulfillment.label)
         }
+        // Kim yetkazadi — katta ramkali belgi (restoran kuryeri / LokmaGo kuryeri): signal oynasida ham bir qarashda ajraladi
+        if (head.deliveryWhoTitle() != null) { Spacer(Modifier.height(12.dp)); uz.lokmago.restaurant.ui.components.DeliveryWhoBanner(head) }
 
         if (state.waiting.isNotEmpty()) {
             Spacer(Modifier.height(22.dp))

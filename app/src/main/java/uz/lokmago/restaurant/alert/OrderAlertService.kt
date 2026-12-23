@@ -46,6 +46,8 @@ class OrderAlertService : Service() {
     private var gainJob: Job? = null
     private var gain = 1f                       // current player gain (0..1), moved smoothly toward AlertAttention.target()
     @Volatile private var wantVibe = false
+    /** «Ovozni o'chirish» faqat OVOZNI to'xtatadi: tebranish buyurtma qabul qilinguncha / rad etilguncha / bekor bo'lguncha davom etadi. */
+    @Volatile private var vibeEvenWhenLooking = false
     private val attrs = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM)
         .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
 
@@ -68,7 +70,7 @@ class OrderAlertService : Service() {
                 gain = AlertAttention.step(gain, tg.level, nowMs - last, tg.rampMs); last = nowMs
                 player?.runCatching { setVolume(gain, gain) }
                 // vibration is for "phone in a pocket": while the user is looking at the app it only annoys
-                if (wantVibe && gain >= 0.3f) startVibration() else stopVibration()
+                if (wantVibe && (vibeEvenWhenLooking || gain >= 0.3f)) startVibration() else stopVibration()
             }
         }
         if (job == null) {
@@ -93,7 +95,8 @@ class OrderAlertService : Service() {
         getSystemService(NotificationManager::class.java).notify(
             Notifier.SERVICE_ID, notifier.serviceNotification(s.q.head, s.q.waiting.size, s.silenced))
         if (!s.silenced && s.sound) { applyVolume(s.volume); startSound() } else stopSound()
-        wantVibe = !s.silenced && s.vibe
+        wantVibe = s.vibe                       // ovoz o'chirilsa ham tebranish davom etadi (navbat bo'shaguncha)
+        vibeEvenWhenLooking = s.silenced        // ovozni o'chirgan odam ilovaga qarab turadi — shunda ham tebransin
     }
 
     private fun startSound() {

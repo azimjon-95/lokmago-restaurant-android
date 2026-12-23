@@ -137,7 +137,7 @@ fun OrderCard(order: Order, modifier: Modifier = Modifier, highlight: Boolean = 
                 LgIcon(if (order.payment.name == "CARD") R.drawable.ic_card else R.drawable.ic_cash, Lg.TextSecondary, 14.dp)
                 Text(order.payment.label, color = Lg.TextSecondary, fontSize = Dt.fontMeta)
             }
-            DeliveryWhoChip(order)
+            DeliveryWhoBanner(order, compact = compact)
             order.courier?.let { CourierEtaLine(it) }
             order.cashFromCourier?.let { CashFromCourierLine(it, order.status) }
         }
@@ -153,6 +153,30 @@ fun DeliveryWhoChip(order: Order, modifier: Modifier = Modifier) {
     Row(modifier.clip(RoundedCornerShape(8.dp)).background(color.copy(alpha = 0.14f)).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         LgIcon(R.drawable.ic_delivery, color, 14.dp)
         Text(title, color = color, fontSize = Dt.fontMeta, fontWeight = FontWeight.Bold)
+    }
+}
+
+/**
+ * «Kim yetkazadi» — KATTA, RAMKALI belgi: restoran kuryeri (to'q sariq) yoki LokmaGo kuryeri (ko'k). Ro'yxatda ham, tafsilotda ham, signal oynasida ham
+ * bir qarashda ajraladi: ramka, to'ldirilgan fon, katta belgi va qalin yozuv. [hint] bo'lsa tushuntirish ramka ichida chiqadi.
+ */
+@Composable
+fun DeliveryWhoBanner(order: Order, modifier: Modifier = Modifier, compact: Boolean = false, hint: String? = null) {
+    val title = order.deliveryWhoTitle() ?: return
+    val color = if (order.deliveryWho() == DeliveryWho.LOKMAGO) Lg.Blue else Lg.Orange
+    val shape = RoundedCornerShape(14.dp)
+    Row(
+        modifier.fillMaxWidth().clip(shape).background(color.copy(alpha = 0.18f)).border(2.dp, color, shape)
+            .padding(horizontal = 12.dp, vertical = if (compact) 8.dp else 12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(if (compact) 34.dp else 44.dp).clip(CircleShape).background(color), contentAlignment = Alignment.Center) {
+            LgIcon(R.drawable.ic_delivery, Color.White, if (compact) 20.dp else 26.dp)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title.uppercase(), color = color, fontSize = if (compact) 14.sp else 16.sp, fontWeight = FontWeight.ExtraBold)
+            if (!compact && hint != null) Text(hint, color = Lg.TextSecondary, fontSize = 13.sp)
+        }
     }
 }
 

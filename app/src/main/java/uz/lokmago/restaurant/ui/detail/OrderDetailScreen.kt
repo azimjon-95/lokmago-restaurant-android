@@ -148,13 +148,7 @@ fun OrderDetailScreen(onBack: () -> Unit, vm: OrderDetailViewModel = hiltViewMod
                     ui.notice?.let { Text(it, color = Lg.Orange, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lg.Orange.copy(alpha = 0.12f)).padding(12.dp)) }
 
-                    o.deliveryWhoHint()?.let { hint ->
-                        SectionCard(bg = (if (o.deliveryWho() == DeliveryWho.LOKMAGO) Lg.Blue else Lg.Orange).copy(alpha = 0.10f)) {
-                            DeliveryWhoChip(o)
-                            Spacer(Modifier.height(6.dp))
-                            Text(hint, color = Lg.TextSecondary, fontSize = 13.sp)
-                        }
-                    }
+                    o.deliveryWhoHint()?.let { hint -> DeliveryWhoBanner(o, hint = hint) }
                     o.cashFromCourier?.let { cash ->
                         SectionCard(bg = Lg.Green.copy(alpha = 0.08f)) {
                             CashFromCourierLine(cash, o.status)
