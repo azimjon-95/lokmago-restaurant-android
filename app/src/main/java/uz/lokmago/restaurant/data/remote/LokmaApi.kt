@@ -14,6 +14,8 @@ interface LokmaApi {
     @GET("panel/me") suspend fun me(@Header("Authorization") bearer: String): RestaurantDto
     /** Sliding session: hali yaroqli token evaziga yangi 30 kunlik token. */
     @POST("panel/session/refresh") suspend fun refresh(): RefreshResponse
+    /** Ilova nosozligi (CrashLog) — server xatolar logiga yozadi (RESTAURANT-CRASH). */
+    @POST("panel/crash") suspend fun crash(@Body body: CrashReq)
     /** Admin e'lon qilgan joriy versiya (Google Play) — ilova o'z build raqami bilan solishtiradi. */
     @GET("panel/app-update") suspend fun appUpdate(): AppUpdateRes
 

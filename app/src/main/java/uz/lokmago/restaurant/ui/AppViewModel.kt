@@ -96,6 +96,7 @@ class AppViewModel @Inject constructor(
         lastSync = now
         viewModelScope.launch { coordinator.syncPending(); menu.reconcile(); devices.ensureRegistered(); devices.syncPolicy() }
         viewModelScope.launch { updates.refresh() }
+        viewModelScope.launch { auth.sendCrashIfAny() }
     }
     /** Sliding session: a restaurant that keeps using the app is never asked for its password again. */
     fun refreshSession() { viewModelScope.launch { auth.refreshIfStale() } }

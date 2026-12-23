@@ -25,6 +25,8 @@ import uz.lokmago.restaurant.domain.*
 @Serializable data class LoginResponse(val token: String, val user: UserDto)
 /** POST /api/panel/session/refresh */
 @Serializable data class RefreshResponse(val token: String)
+/** POST /api/panel/crash — ilova nosozligi (stack trace) */
+@Serializable data class CrashReq(val report: String, val appVersion: String? = null, val fatal: Boolean = true)
 /** GET /api/panel/me — restoran profili (faqat kerakli maydonlar) */
 @Serializable data class RestaurantDto(@SerialName("_id") val id: String = "", val name: String = "")
 

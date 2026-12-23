@@ -122,7 +122,7 @@ fun HomeScreen(
                         Text("${queue.size} ta kutmoqda", color = Lg.Red, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
-                items(queue.orders, key = { it.id }) { o -> OrderCard(o, highlight = true) { onOpenOrder(o.id) } }
+                items(queue.orders.distinctBy { it.id }, key = { it.id }) { o -> OrderCard(o, highlight = true) { onOpenOrder(o.id) } }
             }
 
             // ---- stats ----
@@ -164,7 +164,7 @@ fun HomeScreen(
                         Text("Barchasi", color = Lg.GreenText, fontSize = 14.sp, modifier = Modifier.clickableNoRipple(onOpenAll))
                     }
                 }
-                items(ui.recent, key = { "r" + it.id }) { o -> OrderCard(o, compact = true) { onOpenOrder(o.id) } }
+                items(ui.recent.distinctBy { it.id }, key = { "r" + it.id }) { o -> OrderCard(o, compact = true) { onOpenOrder(o.id) } }
             }
             ui.error?.let { item { Text(it, color = Lg.Muted, fontSize = 12.sp) } }
         }

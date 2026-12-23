@@ -110,7 +110,7 @@ fun OrdersScreen(onOpen: (String) -> Unit, queueSize: Int = 0, onBell: () -> Uni
             LazyColumn(contentPadding = PaddingValues(horizontal = Dt.spaceScreen, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(Dt.spaceGap)) {
                 if (ui.loading && ui.all.isEmpty()) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = Lg.Green) }
                 else if (ui.orders.isEmpty()) item { EmptyState(R.drawable.ic_orders, "Bu bo'limda buyurtma yo'q", ui.error ?: "Yangi buyurtmalar shu yerda ko'rinadi") }
-                items(ui.orders, key = { it.id }) { o -> OrderCard(o) { onOpen(o.id) } }
+                items(ui.orders.distinctBy { it.id }, key = { it.id }) { o -> OrderCard(o) { onOpen(o.id) } }   // bir xil id ikki marta chiqsa Compose qulardi
             }
         }
     }

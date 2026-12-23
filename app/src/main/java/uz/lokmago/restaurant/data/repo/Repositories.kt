@@ -186,6 +186,17 @@ class AuthRepository @Inject constructor(private val api: LokmaApi, private val 
         catch (_: Exception) { }
     }
 
+    /** Oldingi nosozlik bo'lsa — serverga (bir marta). Yuborilsa fayl o'chadi; xato bo'lsa keyingi safar urinadi. */
+    suspend fun sendCrashIfAny() {
+        if (session.token == null) return
+        val text = uz.lokmago.restaurant.CrashLog.readStored() ?: return
+        try {
+            api.crash(CrashReq(text, uz.lokmago.restaurant.BuildConfig.VERSION_NAME, text.startsWith("YIQILDI")))
+            uz.lokmago.restaurant.CrashLog.clearStored()
+        } catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e }
+        catch (_: Exception) { }
+    }
+
     val lastLogin: String get() = session.lastLogin
     val savedPassword: String get() = session.savedPassword
     /** Nima uchun qayta kirish kerak (akkaunt bloklangan/o'chirilgan va h.k.) — login ekranida ko'rsatiladi. */

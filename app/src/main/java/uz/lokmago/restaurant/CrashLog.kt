@@ -33,6 +33,10 @@ object CrashLog {
     /** Ushlangan, lekin kutilmagan xato (ilova yiqilmadi) — sababini bilish uchun yoziladi. */
     fun note(e: Throwable, where: String) { val app = appCtx ?: return; runCatching { write(app, e, fatal = false, where = where) } }
 
+    /** Application kontekstisiz o'qish/o'chirish (restoran tomoni serverga yuboradi). */
+    fun readStored(): String? = appCtx?.let { read(it) }
+    fun clearStored() { appCtx?.let { clear(it) } }
+
     fun read(ctx: Context): String? = runCatching { File(ctx.applicationContext.filesDir, FILE).takeIf { it.exists() }?.readText() }.getOrNull()?.takeIf { it.isNotBlank() }
     fun clear(ctx: Context) { runCatching { File(ctx.applicationContext.filesDir, FILE).delete() } }
 
