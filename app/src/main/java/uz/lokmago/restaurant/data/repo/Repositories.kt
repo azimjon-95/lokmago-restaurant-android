@@ -179,6 +179,11 @@ class AuthRepository @Inject constructor(private val api: LokmaApi, private val 
         // restaurantId saqlanmaydi: server uni har so'rovda tokendan oladi.
         session.save(Session(r.token, name.ifBlank { "Restoran" }, r.user.login.ifBlank { login.trim() }))
         session.savePassword(password)          // telefon eslab qoladi: kirish tugasa maydonlar o'zi to'ladi (shifrlangan xotira)
+        // Panel login tokeni serverda QISQA bo'lishi mumkin (PANEL_ACCESS_TTL=15m): darhol yangilab, kirishdan 30 kunlik token olamiz.
+        // Xato bo'lsa — e'tiborsiz (asosiy token saqlangan; keyingi ochilishda refreshIfStale urinadi).
+        try { session.updateToken(apiCall { api.refresh() }.token, ifToken = r.token) }
+        catch (e: kotlin.coroutines.cancellation.CancellationException) { throw e }
+        catch (_: Exception) { }
     }
 
     val lastLogin: String get() = session.lastLogin
