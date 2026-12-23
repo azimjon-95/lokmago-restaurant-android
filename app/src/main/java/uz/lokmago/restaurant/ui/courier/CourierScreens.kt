@@ -470,7 +470,7 @@ private fun CrashCard(text: String) {
 fun CourierLoginScreen(lastLogin: String, onSwitchSide: () -> Unit, vm: CourierViewModel = hiltViewModel()) {
     LightSystemBars()
     var login by rememberSaveable { mutableStateOf(lastLogin) }
-    var password by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf(vm.savedPassword) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     val colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cr.Orange, unfocusedBorderColor = Cr.Line, focusedLabelColor = Cr.Orange, cursorColor = Cr.Orange, focusedContainerColor = Color.White, unfocusedContainerColor = Color.White, focusedTextColor = Cr.Text, unfocusedTextColor = Cr.Text)

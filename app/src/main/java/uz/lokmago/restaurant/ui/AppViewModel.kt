@@ -31,6 +31,7 @@ class AppViewModel @Inject constructor(
     private val auth: AuthRepository,
     private val settings: SettingsStore,
     private val menu: MenuStore,
+    private val updates: uz.lokmago.restaurant.update.AppUpdateRepository,
 ) : ViewModel() {
 
     val session = sessionStore.session
@@ -94,6 +95,7 @@ class AppViewModel @Inject constructor(
         if (!force && now - lastSync < 20_000L) return
         lastSync = now
         viewModelScope.launch { coordinator.syncPending(); menu.reconcile(); devices.ensureRegistered(); devices.syncPolicy() }
+        viewModelScope.launch { updates.refresh() }
     }
     /** Sliding session: a restaurant that keeps using the app is never asked for its password again. */
     fun refreshSession() { viewModelScope.launch { auth.refreshIfStale() } }

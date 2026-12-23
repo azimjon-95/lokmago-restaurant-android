@@ -24,7 +24,7 @@ class CourierDeviceRegistrar @Inject constructor(private val session: SessionSto
         fetchToken = {
             runCatching { suspendCancellableCoroutine<String?> { c -> FirebaseMessaging.getInstance().token.addOnCompleteListener { c.resume(if (it.isSuccessful) it.result else null) } } }.getOrNull()
         },
-        post = { courierCall { api.registerDevice(CDeviceReq(it, "android", BuildConfig.VERSION_NAME)) } },
+        post = { courierCall { api.registerDevice(CDeviceReq(it, "android", BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)) } },
         delete = { courierCall { api.unregisterDevice(CDeviceDel(it)) } },
         scope = scope,
     )

@@ -6,6 +6,7 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.UUID
+import uz.lokmago.restaurant.data.remote.SessionRules
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,8 +18,21 @@ data class CourierSession(val token: String, val name: String, val login: String
 
 /** JWT + identity live in EncryptedSharedPreferences (Android Keystore–backed). */
 @Singleton
-class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
+class SessionStore @Inject constructor(@ApplicationContext private val ctx: Context) {
     private val prefs: SharedPreferences = openPrefs(ctx)
+
+    /** Parol FAQAT shifrlangan xotirada saqlanadi (Keystore buzilib oddiy xotiraga o'tilgan bo'lsa — saqlanmaydi). */
+    private val secure: Boolean = prefs.javaClass.simpleName.startsWith("Encrypted")
+    /** Telefon login va parolni eslab qoladi: tugagan kirishdan keyin ekranda maydonlar o'zi to'ladi. Qo'lda «Chiqish» bosilsa parol o'chadi. */
+    val savedPassword: String get() = prefs.getString("saved_pw", "") ?: ""
+    fun savePassword(pw: String) { if (secure && pw.isNotEmpty()) prefs.edit().putString("saved_pw", pw).apply() }
+    val courierSavedPassword: String get() = prefs.getString("c_saved_pw", "") ?: ""
+    fun saveCourierPassword(pw: String) { if (secure && pw.isNotEmpty()) prefs.edit().putString("c_saved_pw", pw).apply() }
+
+    /** «Keyinroq» bosilgan oxirgi yangilanish versiyasi (build) — shu versiya haqida qayta so'ramaydi. */
+    var dismissedUpdate: Long
+        get() = prefs.getLong("upd_dismissed", 0L)
+        set(v) { prefs.edit().putLong("upd_dismissed", v).apply() }
 
     private val _session = MutableStateFlow(read())
     val session: StateFlow<Session?> = _session.asStateFlow()
@@ -58,6 +72,7 @@ class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
             .putLong("c_issued_at", System.currentTimeMillis()).remove(K_END_REASON).remove("c_cache").remove("c_cache_at").apply()
         _courier.value = s
         _endReason.value = null
+        scheduleExpiry()
     }
     /** Kuryer tokeni qancha eski (yangilash uchun). Eski o'rnatishlarda yozuv yo'q → 0 = «eski», bir marta yangilanadi. */
     val courierTokenAgeMs: Long get() = System.currentTimeMillis() - prefs.getLong("c_issued_at", 0L)
@@ -67,6 +82,7 @@ class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
         if (courierToken != ifToken) return
         prefs.edit().putString("c_token", newToken).putLong("c_issued_at", System.currentTimeMillis()).apply()
         _courier.value = cur.copy(token = newToken)
+        scheduleExpiry()
     }
     /**
      * Kuryer kirishi tugadi. [ifToken] berilsa — faqat shu token hali joriy bo'lsa (kechikib kelgan eski so'rov yangi kirishni o'chirmasin).
@@ -74,9 +90,10 @@ class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
      */
     fun expireCourier(ifToken: String? = null, reason: String? = null) {
         if (ifToken != null && courierToken != ifToken) return
-        prefs.edit().remove("c_cache").remove("c_cache_at").remove("c_token").remove("c_name").remove("c_login").remove("c_shift_on").remove("c_issued_at").also { if (reason != null) it.putString(K_END_REASON, reason) }.apply()
+        prefs.edit().remove("c_cache").remove("c_cache_at").remove("c_token").remove("c_name").remove("c_login").remove("c_shift_on").remove("c_issued_at").also { if (reason != null) it.putString(K_END_REASON, reason) else it.remove("c_saved_pw") }.apply()
         _courier.value = null
-        if (reason != null) _endReason.value = reason
+        if (reason != null) { _endReason.value = reason; SessionEndNotifier.show(ctx, reason, courier = true) }
+        scheduleExpiry()
     }
     /**
      * OFLAYN: oxirgi ma'lum faol buyurtmalar (JSON). Internet uzilsa yoki ilova qayta ochilsa, kuryer hozirgi buyurtmasini (manzil, telefon,
@@ -137,6 +154,7 @@ class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
             .putString(K_LAST_LOGIN, s.login).putLong(K_ISSUED, System.currentTimeMillis()).remove(K_END_REASON).apply()
         _session.value = s
         _endReason.value = null
+        scheduleExpiry()
     }
 
     /** Sliding refresh: same restaurant, fresh expiry. */
@@ -145,6 +163,7 @@ class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
         if (ifToken != null && this.token != ifToken) return          // shu orada boshqa kirish bo'lgan — tegilmaydi
         prefs.edit().putString(K_TOKEN, token).putLong(K_ISSUED, System.currentTimeMillis()).apply()
         _session.value = cur.copy(token = token)
+        scheduleExpiry()
     }
 
     /**
@@ -153,15 +172,29 @@ class SessionStore @Inject constructor(@ApplicationContext ctx: Context) {
      */
     fun expire(ifToken: String? = null, reason: String? = null) {
         if (ifToken != null && token != ifToken) return
-        prefs.edit().remove(K_TOKEN).remove(K_RNAME).remove(K_LOGIN).remove(K_ISSUED).also { if (reason != null) it.putString(K_END_REASON, reason) }.apply() // K_LAST_LOGIN stays on purpose
+        prefs.edit().remove(K_TOKEN).remove(K_RNAME).remove(K_LOGIN).remove(K_ISSUED).also { if (reason != null) it.putString(K_END_REASON, reason) else it.remove("saved_pw") }.apply() // K_LAST_LOGIN stays on purpose
         _session.value = null
-        if (reason != null) _endReason.value = reason
+        if (reason != null) { _endReason.value = reason; SessionEndNotifier.show(ctx, reason, courier = false) }
+        scheduleExpiry()
     }
 
     private fun read(): Session? {
         val t = prefs.getString(K_TOKEN, null) ?: return null
         return Session(t, prefs.getString(K_RNAME, "") ?: "", prefs.getString(K_LOGIN, "") ?: "")
     }
+
+    /** Login'dan 30 kun o'tgan (token `exp` o'tgan) kirishlarni tugatadi va ovozli bildirishnoma beradi. */
+    fun enforceExpiry(now: Long = System.currentTimeMillis()) {
+        token?.let { t -> SessionRules.tokenExpiryMs(t)?.let { if (it <= now) expire(ifToken = t, reason = SessionRules.EXPIRED_30D) } }
+        courierToken?.let { t -> SessionRules.tokenExpiryMs(t)?.let { if (it <= now) expireCourier(ifToken = t, reason = SessionRules.EXPIRED_30D) } }
+    }
+
+    /** Eng yaqin tugash payti uchun signal (ilova yopiq bo'lsa ham ishlaydi); kirish yo'q bo'lsa signal bekor. */
+    fun scheduleExpiry() {
+        SessionExpiryScheduler.schedule(ctx, listOfNotNull(token?.let { SessionRules.tokenExpiryMs(it) }, courierToken?.let { SessionRules.tokenExpiryMs(it) }).minOrNull())
+    }
+
+    init { enforceExpiry(); scheduleExpiry() }
 
     private companion object {
         private const val FILE = "lokmago_session"

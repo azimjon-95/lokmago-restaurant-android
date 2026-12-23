@@ -17,6 +17,8 @@ sealed interface PushMessage {
     data class CourierOfferClosed(val assignmentId: String) : PushMessage
     /** Kuryer: oddiy xabar — «Taom tayyor» (courier_ready: oddiy SMS ovozi + bir marta tebranish), buyurtma bekor / qaytarildi. */
     data class CourierNotice(val type: String, val orderId: String, val title: String, val body: String) : PushMessage
+    /** Admin «Ilova versiyalari»dan: yangi versiya chiqdi. [url] — Google Play sahifasi (faqat xavfsiz havola o'tadi). */
+    data class AppUpdate(val title: String, val body: String, val url: String, val versionCode: Long, val mandatory: Boolean) : PushMessage
     /** "Push tekshiruvi": no orderId, plain notification. */
     data class Test(val title: String?, val body: String?) : PushMessage
     data object Ignored : PushMessage
@@ -30,6 +32,11 @@ object PushPayload {
 
     fun parse(data: Map<String, String>): PushMessage {
         val type = data["type"] ?: return PushMessage.Ignored
+        if (type == "app_update") {
+            val url = safePlayUrl(data["url"]) ?: return PushMessage.Ignored
+            return PushMessage.AppUpdate(text(data["title"], MAX_TITLE) ?: "🆕 Yangi versiya", text(data["body"], MAX_BODY) ?: "Ilovani yangilang.", url,
+                data["versionCode"]?.toLongOrNull() ?: 0L, data["mandatory"] == "1")
+        }
         if (type == "test") return PushMessage.Test(text(data["title"], MAX_TITLE), text(data["body"], MAX_BODY))
         if (type == "courier_offer" || type == "courier_offer_closed") {
             val aid = data["assignmentId"]?.takeIf { OBJECT_ID.matches(it) } ?: return PushMessage.Ignored
@@ -53,6 +60,12 @@ object PushPayload {
             "order_delivery_reminder" -> PushMessage.DeliveryReminder(id, (data["reminderCount"]?.toIntOrNull() ?: 1).coerceIn(1, 20), text(data["title"], MAX_TITLE), text(data["body"], MAX_BODY))
             else -> PushMessage.Ignored                          // a newer server may send types this build does not know
         }
+    }
+
+    /** Faqat Google Play ilova sahifasi (https) yoki market:// — boshqa havola (push orqali yuborilgan bo'lsa ham) ochilmaydi. */
+    fun safePlayUrl(v: String?): String? {
+        val u = v?.trim().orEmpty()
+        return u.takeIf { it.length <= 300 && (Regex("^https://play\\.google\\.com/store/apps/details\\?id=[\\w.]+(&[\\w=.%-]*)?$").matches(it) || Regex("^market://details\\?id=[\\w.]+(&[\\w=.%-]*)?$").matches(it)) }
     }
 
     private fun text(v: String?, max: Int): String? = v?.trim()?.take(max)?.takeIf { it.isNotEmpty() }

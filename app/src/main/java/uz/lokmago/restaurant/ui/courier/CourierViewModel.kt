@@ -182,11 +182,14 @@ class CourierViewModel @Inject constructor(
     fun loadStats() = viewModelScope.launch(guard) { runCatching { courierCall { api.stats() } }.onSuccess { loadDays(); ui.value = ui.value.copy(stats = it, earningsHidden = it.earningsHidden, collectHidden = it.collectHidden); persistFlags() } }
     fun clearMessage() { ui.value = ui.value.copy(message = null) }
 
+    val savedPassword: String get() = session.courierSavedPassword
+
     fun login(login: String, password: String, onDone: (String?) -> Unit) = viewModelScope.launch(guard) {
         if (login.isBlank() || password.isBlank()) { onDone("Login va parolni kiriting"); return@launch }
         try {
             val r = courierCall { api.login(CLoginReq(login.trim(), password)) }
             session.saveCourier(CourierSession(r.token, r.courier.name.ifBlank { "Kuryer" }, r.courier.login.ifBlank { login.trim() }))
+            session.saveCourierPassword(password)       // telefon eslab qoladi (shifrlangan xotira); qo'lda «Chiqish» — o'chadi
             registrar.ensureRegistered()
             loadMe()
             onDone(null)

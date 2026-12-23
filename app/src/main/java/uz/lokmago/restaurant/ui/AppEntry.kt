@@ -28,7 +28,9 @@ import uz.lokmago.restaurant.ui.courier.CourierRoot
 import uz.lokmago.restaurant.ui.theme.Lg
 
 @HiltViewModel
-class RoleViewModel @Inject constructor(private val session: SessionStore) : ViewModel() {
+class RoleViewModel @Inject constructor(private val session: SessionStore, private val updates: uz.lokmago.restaurant.update.AppUpdateRepository) : ViewModel() {
+    val updateNotice = updates.notice
+    fun dismissUpdate() = updates.dismiss()
     val role = session.role
     val courier = session.courier
     val lastCourierLogin: String get() = session.lastCourierLogin
@@ -46,6 +48,7 @@ class RoleViewModel @Inject constructor(private val session: SessionStore) : Vie
 fun AppEntry(restaurantContent: @Composable (onSwitchSide: () -> Unit) -> Unit, vm: RoleViewModel = hiltViewModel()) {
     val role by vm.role.collectAsStateWithLifecycle()
     val courier by vm.courier.collectAsStateWithLifecycle()
+    val updateNotice by vm.updateNotice.collectAsStateWithLifecycle()
     // ADAPTIVE: on phones this changes nothing; on tablets / unfolded foldables / landscape the app is a centred column (max 640 dp), not a stretched one
     Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF000812)), contentAlignment = Alignment.TopCenter) {
     Box(Modifier.fillMaxHeight().widthIn(max = 640.dp).fillMaxWidth()) {
@@ -54,6 +57,7 @@ fun AppEntry(restaurantContent: @Composable (onSwitchSide: () -> Unit) -> Unit, 
         "courier" -> if (courier == null) CourierLoginScreen(vm.lastCourierLogin, onSwitchSide = { vm.pick(null) }) else CourierRoot()
         else -> restaurantContent { vm.pick(null) }
     }
+    updateNotice?.let { UpdateDialog(it, onLater = vm::dismissUpdate) }
     }
     }
 }
@@ -85,4 +89,35 @@ private fun RoleCard(icon: Int, title: String, hint: String, accent: androidx.co
         }
         LgIcon(R.drawable.ic_chevron_right, Lg.Muted, 22.dp)
     }
+}
+
+/** «Yangi versiya»: nimalar yangi + Google Play'ga o'tish. Majburiy bo'lsa «Keyinroq» yo'q va oyna yopilmaydi. */
+@Composable
+fun UpdateDialog(info: uz.lokmago.restaurant.data.remote.dto.AppUpdateInfo, onLater: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val url = uz.lokmago.restaurant.push.PushPayload.safePlayUrl(info.playUrl)
+    val later: (@Composable () -> Unit)? = if (info.mandatory) null else {
+        { androidx.compose.material3.TextButton(onClick = onLater) { Text("Keyinroq", color = Lg.Muted) } }
+    }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = { if (!info.mandatory) onLater() },
+        containerColor = Lg.Card,
+        title = { Text(if (info.mandatory) "Ilovani yangilash shart" else "Yangi versiya ${info.versionName}", color = Lg.Text, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (info.mandatory) Text("Davom etish uchun versiya ${info.versionName} ga yangilang.", color = Lg.Orange, fontSize = 14.sp)
+                if (info.notes.isNotEmpty()) {
+                    Text("Nimalar yangi:", color = Lg.Muted, fontSize = 13.sp)
+                    info.notes.forEach { Text("• $it", color = Lg.Text, fontSize = 14.sp) }
+                } else Text("Yangi imkoniyatlar va tuzatishlar.", color = Lg.Text, fontSize = 14.sp)
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = { if (url != null) runCatching { ctx.startActivity(uz.lokmago.restaurant.update.AppUpdateNotifier.playIntent(url)) } }) {
+                Text("Yangilash", color = Lg.GreenText, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = later,
+        properties = androidx.compose.ui.window.DialogProperties(dismissOnBackPress = !info.mandatory, dismissOnClickOutside = !info.mandatory),
+    )
 }

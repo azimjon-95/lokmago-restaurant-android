@@ -40,10 +40,10 @@ class DeviceRegistrar @Inject constructor(
         storedToken = { session.fcmToken },
         saveToken = { session.fcmToken = it },
         fetchToken = { firebaseToken() },
-        post = { apiCall { api.registerDevice(DeviceRegisterRequest(it, "android", session.deviceId, BuildConfig.VERSION_NAME, notificationsOn())) } },
+        post = { apiCall { api.registerDevice(DeviceRegisterRequest(it, "android", session.deviceId, BuildConfig.VERSION_NAME, notificationsOn(), BuildConfig.VERSION_CODE)) } },
         delete = { apiCall { api.unregisterDevice(DeviceUnregisterRequest(it)) } },
         scope = scope,
-        metaKey = { "${notificationsOn()}|${BuildConfig.VERSION_NAME}" },
+        metaKey = { "${notificationsOn()}|${BuildConfig.VERSION_NAME}|${BuildConfig.VERSION_CODE}" },
         onFailure = { lastServerError = it },
     )
 

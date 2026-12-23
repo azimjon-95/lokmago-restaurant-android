@@ -15,6 +15,17 @@ object SessionRules {
     private val NOT_A_SESSION_END = setOf("CLIENT_PROOF_REQUIRED", "SIGNATURE_STALE", "SIGNATURE_INVALID")
     private val ACCOUNT_OFF = listOf("bloklangan", "faol emas", "o'chirilgan", "o‘chirilgan")
 
+    /** Login'dan 30 kun o'tgach kirish tugaydi (restoran va kuryer). */
+    const val EXPIRED_30D = "Kirish muddati tugadi (30 kun). Buyurtma olish uchun login va parolni qayta kiriting."
+
+    /** JWT `exp` (millisekund) yoki null. Imzo tekshirilmaydi — faqat qachon tugashini bilish uchun. */
+    fun tokenExpiryMs(token: String?): Long? {
+        val part = token?.split('.')?.getOrNull(1) ?: return null
+        val json = runCatching { String(java.util.Base64.getUrlDecoder().decode(part), Charsets.UTF_8) }.getOrNull() ?: return null
+        val exp = Regex("\"exp\"\\s*:\\s*(\\d+)").find(json)?.groupValues?.get(1)?.toLongOrNull() ?: return null
+        return exp * 1000
+    }
+
     const val EXPIRED = "Sessiya tugadi yoki akkaunt topilmadi. Qayta kiring."
     const val BLOCKED = "Akkaunt bloklangan yoki o'chirilgan. Administrator bilan bog'laning."
 

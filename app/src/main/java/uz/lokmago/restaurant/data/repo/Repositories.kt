@@ -178,16 +178,18 @@ class AuthRepository @Inject constructor(private val api: LokmaApi, private val 
         val name = runCatching { apiCall { api.me("Bearer ${r.token}") }.name }.getOrNull().orEmpty()
         // restaurantId saqlanmaydi: server uni har so'rovda tokendan oladi.
         session.save(Session(r.token, name.ifBlank { "Restoran" }, r.user.login.ifBlank { login.trim() }))
+        session.savePassword(password)          // telefon eslab qoladi: kirish tugasa maydonlar o'zi to'ladi (shifrlangan xotira)
     }
 
     val lastLogin: String get() = session.lastLogin
+    val savedPassword: String get() = session.savedPassword
     /** Nima uchun qayta kirish kerak (akkaunt bloklangan/o'chirilgan va h.k.) — login ekranida ko'rsatiladi. */
     val endReason get() = session.endReason
 
     /**
      * Ishlatilayotgan ilova chiqib ketmasin: token bir kundan eski bo'lsa, yangisiga almashtiriladi.
      * Internet yo'q yoki server band — e'tiborsiz (eski token hali yaroqli); 401 sessiyani AuthInterceptor tugatadi.
-     * Parol telefonda hech qachon saqlanmaydi.
+     * Login va parol shifrlangan xotirada: kirish muddati tugasa login ekrani o'zi to'ladi (qo'lda «Chiqish» — parol o'chadi).
      */
     suspend fun refreshIfStale(maxAgeMs: Long = 15L * 60 * 1000) {
         val sent = session.token ?: return

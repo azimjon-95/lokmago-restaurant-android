@@ -41,6 +41,11 @@ class LokmaFcmService : FirebaseMessagingService() {
     private fun handle(m: PushMessage) {
         // Kuryer tomoni: o'z sessiyasi bilan (restoran sessiyasiga bog'liq emas)
         when (m) {
+            is PushMessage.AppUpdate -> {
+                if (session.token == null && session.courierToken == null) return        // kirmagan telefonga yangilanish xabari kerak emas
+                uz.lokmago.restaurant.update.AppUpdateNotifier.show(this, m.title, m.body, m.url)
+                return
+            }
             is PushMessage.CourierOffer -> {
                 if (session.courierToken == null) return
                 if (courierAlerts.isDismissed(m.assignmentId)) return
@@ -62,7 +67,7 @@ class LokmaFcmService : FirebaseMessagingService() {
         }
         if (session.token == null) return                       // logged out: ignore
         when (m) {
-            is PushMessage.CourierOffer, is PushMessage.CourierOfferClosed, is PushMessage.CourierNotice -> Unit
+            is PushMessage.CourierOffer, is PushMessage.CourierOfferClosed, is PushMessage.CourierNotice, is PushMessage.AppUpdate -> Unit
             is PushMessage.Test -> coordinator.onTestPush(m.title, m.body)
             is PushMessage.NewOrder -> {
                 session.serverSound = m.sound; session.serverVibration = m.vibration      // admin policy, applied to this alarm right away

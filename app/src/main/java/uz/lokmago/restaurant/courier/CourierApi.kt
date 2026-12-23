@@ -64,7 +64,7 @@ import uz.lokmago.restaurant.data.remote.dto.OkDto
 @Serializable data class CPeriods(val today: CDayTotals = CDayTotals(), val week: CDayTotals = CDayTotals(), val month: CDayTotals = CDayTotals())
 @Serializable data class CDays(val days: List<CDay> = emptyList(), val periods: CPeriods = CPeriods())
 @Serializable data class CLocationReq(val lat: Double, val lng: Double, val accuracy: Double? = null, val speed: Double? = null, val heading: Double? = null)
-@Serializable data class CDeviceReq(val token: String, val platform: String = "android", val appVersion: String? = null)
+@Serializable data class CDeviceReq(val token: String, val platform: String = "android", val appVersion: String? = null, val appBuild: Int? = null)
 @Serializable data class CDeviceDel(val token: String)
 @Serializable data class CSent(val sent: Num = 0)
 @Serializable data class CCrashReq(val report: String, val appVersion: String? = null, val fatal: Boolean = true)
@@ -102,5 +102,6 @@ interface CourierApi {
     @POST("courier-app/devices/test") suspend fun testPush(): CSent
     /** Ilova nosozligi (CrashLog) — server pm2 logiga yozadi. */
     @POST("courier-app/session/refresh") suspend fun refreshSession(): CRefreshRes
+    @GET("courier-app/app-update") suspend fun appUpdate(): uz.lokmago.restaurant.data.remote.dto.AppUpdateRes
     @POST("courier-app/crash") suspend fun crash(@Body b: CCrashReq): COk
 }

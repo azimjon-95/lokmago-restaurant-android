@@ -111,6 +111,10 @@
         </service>
 
         <receiver
+            android:name=".data.local.SessionExpiryReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".alert.OrderWatchdog"
             android:exported="false" />
 

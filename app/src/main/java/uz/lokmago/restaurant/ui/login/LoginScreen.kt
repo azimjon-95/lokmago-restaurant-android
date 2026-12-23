@@ -44,8 +44,9 @@ data class LoginUi(val loading: Boolean = false, val error: String? = null)
 class LoginViewModel @Inject constructor(private val auth: AuthRepository) : ViewModel() {
     val ui = MutableStateFlow(LoginUi())
 
-    /** Pre-fills the form after a logout / expired session. Only the login NAME is remembered, never the password. */
+    /** Pre-fills the form after a logout / expired session. Login and password (encrypted storage) are remembered; a manual logout forgets the password. */
     val lastLogin: String = auth.lastLogin
+    val savedPassword: String = auth.savedPassword
     val endReason = auth.endReason
 
     fun clearError() { if (ui.value.error != null) ui.value = ui.value.copy(error = null) }
@@ -66,7 +67,7 @@ fun LoginScreen(onSwitchSide: () -> Unit = {}, vm: LoginViewModel = hiltViewMode
     val endReason by vm.endReason.collectAsStateWithLifecycle()
     // rememberSaveable: survives rotation / process death while typing
     var login by rememberSaveable { mutableStateOf(vm.lastLogin) }
-    var pass by rememberSaveable { mutableStateOf("") }
+    var pass by rememberSaveable { mutableStateOf(vm.savedPassword) }
     var showPass by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val colors = OutlinedTextFieldDefaults.colors(

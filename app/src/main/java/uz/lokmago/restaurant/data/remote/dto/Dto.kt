@@ -206,7 +206,14 @@ fun OrderDto.toReview(): Review? {
     val token: String, val platform: String = "android",
     /** Admin panel "Qurilmalar": qaysi telefon, qaysi versiya, bildirishnoma ruxsati yoqilganmi. null = yuborilmaydi. */
     val deviceId: String? = null, val appVersion: String? = null, val notificationsEnabled: Boolean? = null,
+    /** versionCode: versiya nomi bir xil bo'lsa ham «kim yangiladi» aniq bo'lsin (admin panel → Ilova versiyalari). */
+    val appBuild: Int? = null,
 )
+/** GET /panel/app-update va /courier-app/app-update: admin e'lon qilgan joriy versiya (Google Play). current = null — e'lon yo'q. */
+@Serializable data class AppUpdateInfo(
+    val versionCode: Long = 0, val versionName: String = "", val playUrl: String = "", val notes: List<String> = emptyList(), val mandatory: Boolean = false,
+)
+@Serializable data class AppUpdateRes(val current: AppUpdateInfo? = null)
 /** "Push yetib keldi" (received) / "bildirishnoma bosildi" (opened) — server jurnalida SENT dan RECEIVED/OPENED ga o'tadi. */
 @Serializable data class DeviceAckRequest(val token: String, val orderId: String, val attempt: Int, val event: String)
 /** Restoran sozlamasi (admin panel → Bildirishnomalar): ovoz va tebranish ilovada ham hurmat qilinadi. */

@@ -74,4 +74,18 @@ class PushPayloadTest {
         assertEquals("", (PushPayload.parse(mapOf("type" to "courier_ready", "orderId" to "../x", "title" to "t")) as PushMessage.CourierNotice).orderId)
         assertEquals("no title - nothing to show", PushMessage.Ignored, PushPayload.parse(mapOf("type" to "courier_ready", "orderId" to id)))
     }
+
+    private val play = "https://play.google.com/store/apps/details?id=uz.lokmago.restaurant"
+    @Test fun `app update push carries a safe play link`() {
+        val m = PushPayload.parse(mapOf("type" to "app_update", "title" to "🆕 Yangi versiya 1.2.0", "body" to "Hisobot yangilandi", "url" to play, "versionCode" to "26122200", "mandatory" to "1"))
+        assertEquals(PushMessage.AppUpdate("🆕 Yangi versiya 1.2.0", "Hisobot yangilandi", play, 26122200L, true), m)
+        val soft = PushPayload.parse(mapOf("type" to "app_update", "url" to play)) as PushMessage.AppUpdate
+        assertEquals(false, soft.mandatory); assertEquals(0L, soft.versionCode)
+    }
+    @Test fun `app update push with an unsafe link is ignored`() {
+        listOf("http://play.google.com/store/apps/details?id=a.b", "https://evil.example/x", "https://play.google.com.evil.com/store/apps/details?id=a.b", "javascript:alert(1)", "", "intent://x#Intent;end")
+            .forEach { assertEquals(it, PushMessage.Ignored, PushPayload.parse(mapOf("type" to "app_update", "url" to it))) }
+        assertEquals(PushMessage.Ignored, PushPayload.parse(mapOf("type" to "app_update")))
+        assertNotNull(PushPayload.safePlayUrl("market://details?id=uz.lokmago.restaurant"))
+    }
 }

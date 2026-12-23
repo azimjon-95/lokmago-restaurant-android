@@ -25,6 +25,16 @@ class SessionAndDeliveryTest {
         assertEquals(Pair(null, null), SessionRules.parseError("not json"))
     }
 
+    private fun jwt(payload: String) = "h." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(payload.toByteArray()) + ".s"
+    @Test fun `token expiry is read from the jwt exp claim`() {
+        assertEquals(1_800_000_000_000L, SessionRules.tokenExpiryMs(jwt("""{"userId":"u","exp":1800000000,"iat":1}""")))
+        assertEquals(1_800_000_000_000L, SessionRules.tokenExpiryMs(jwt("""{"exp": 1800000000}""")))
+    }
+    @Test fun `unreadable tokens have no expiry`() {
+        assertNull(SessionRules.tokenExpiryMs(null)); assertNull(SessionRules.tokenExpiryMs("abc")); assertNull(SessionRules.tokenExpiryMs("a.%%%.c"))
+        assertNull(SessionRules.tokenExpiryMs(jwt("""{"userId":"u"}""")))
+    }
+
     private fun v(status: Int, body: String?) = SessionRules.verdict(status, body)
     @Test fun `confirm call 2xx means the session is still valid`() = assertEquals(SessionRules.Verdict.VALID, v(200, "{}"))
     @Test fun `confirm call rejected by our server with json error ends the session`() {
