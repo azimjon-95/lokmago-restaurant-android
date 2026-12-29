@@ -19,6 +19,8 @@ import uz.lokmago.restaurant.data.remote.dto.OkDto
     val kind: String = "", val earningSom: Som = 0, val freeDelivery: Boolean = false, val itemsCount: Num = 0,
     // Naqd: «Taomni oldim»da restoranga beriladigan taom puli (server 2026-12-18). Eski server yubormaydi — 0
     val payRestaurantSom: Som = 0,
+    // Yetkazish manzili va koordinatasi — qabul qilishdan OLDIN ham (server 2026-12-29); ism/telefon yo'q. Eski server yubormaydi — bo'sh
+    val dropAddress: String = "", val dropLat: Double? = null, val dropLng: Double? = null,
 )
 @Serializable data class CItem(val name: String = "", val quantity: Num = 0)
 @Serializable data class CActiveDto(
@@ -35,6 +37,8 @@ import uz.lokmago.restaurant.data.remote.dto.OkDto
     // Jonli (server courierEta): mijoz ma'lumoti «Taomni oldim»gacha yopiq (customerHidden), etaMin — keyingi to'xtashgacha ~daqiqa
     val customerHidden: Boolean = false, val etaMin: Num? = null, val distanceM: Num? = null, val atRestaurant: Boolean = false, val nearCustomer: Boolean = false,
     val legToCustomerMin: Num? = null, val legToCustomerM: Num? = null,
+    // Manzil + koordinata taom olinmaguncha ham keladi (ism, telefon, izoh — yo'q)
+    val dropAddress: String = "", val dropLat: Double? = null, val dropLng: Double? = null,
     // Restoran holati (server: accepted | preparing | ready | delivering) — banner «Taom tayyorlanmoqda» → «Tayyor». Eski server yubormaydi — bo'sh
     val status: String = "", val readyAt: String? = null, val acceptedAt: String? = null,
 )

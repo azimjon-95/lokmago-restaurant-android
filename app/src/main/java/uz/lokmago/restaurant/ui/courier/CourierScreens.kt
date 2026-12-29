@@ -11,6 +11,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -138,12 +140,14 @@ internal fun OfferPanel(o: COfferDto, busy: Boolean, waiting: Int, error: String
             Spacer(Modifier.height(20.dp))
             Box(Modifier.size(96.dp).clip(CircleShape).background(Cr.Orange), contentAlignment = Alignment.Center) { LgIcon(R.drawable.ic_delivery, Color.White, 48.dp) }
             Spacer(Modifier.height(20.dp))
+            Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White).padding(18.dp)) {
                 Text(o.restaurantName.ifBlank { "Restoran" }, color = Cr.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.height(12.dp))
-                StopRow(Cr.Green, "Olish", o.restaurantAddress.ifBlank { o.restaurantName }, km(o.distanceM))
-                Spacer(Modifier.height(10.dp))
-                StopRow(Cr.Orange, "Yetkazish", o.addressLabel.ifBlank { "Mijoz manzili qabul qilgandan keyin ko'rinadi" }, "")
+                PlaceBlock(Cr.Green, "Olish — restoran", o.restaurantAddress.ifBlank { o.restaurantName }, "", o.restaurantLat, o.restaurantLng, trailing = km(o.distanceM))
+                Spacer(Modifier.height(12.dp))
+                if (o.dropLat != null && o.dropLng != null) PlaceBlock(Cr.Orange, "Yetkazish — mijoz manzili", dropTitle(o.dropAddress, o.addressLabel), o.addressLabel, o.dropLat, o.dropLng, note = "Ism va telefon qabul qilib, taomni olgandan keyin ochiladi")
+                else StopRow(Cr.Orange, "Yetkazish", o.addressLabel.ifBlank { "Mijoz manzili qabul qilgandan keyin ko'rinadi" }, "")
                 if (o.itemsSummary.isNotBlank()) { Spacer(Modifier.height(10.dp)); Text(o.itemsSummary, color = Cr.Muted, fontSize = 13.sp) }
                 Spacer(Modifier.height(14.dp))
                 Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Cr.OrangeSoft).padding(14.dp)) {
@@ -157,7 +161,8 @@ internal fun OfferPanel(o: COfferDto, busy: Boolean, waiting: Int, error: String
                     Text(collectLine(o.isPaid, o.collectAmount, LocalShowCollect.current), color = Cr.Text, fontSize = 13.sp)
                 }
             }
-            Spacer(Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(12.dp))
             if (error != null) Text(error, color = Color(0xFFFFB4A8), fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF2A2F37)).clickable(onClick = onReject), contentAlignment = Alignment.Center) {
@@ -278,7 +283,10 @@ private fun OfferCard(o: COfferDto, busy: Boolean, onAccept: () -> Unit) = CrCar
         o.distanceM?.let { Text(km(it), color = Cr.Orange, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold) }
     }
     Spacer(Modifier.height(8.dp))
-    if (o.addressLabel.isNotBlank()) Text("Yetkazish: ${o.addressLabel}", color = Cr.Text, fontSize = 13.sp)
+    if (o.restaurantLat != null && o.restaurantLng != null) PlaceBlock(Cr.Green, "Olish — restoran", o.restaurantAddress.ifBlank { o.restaurantName.ifBlank { "Restoran" } }, "", o.restaurantLat, o.restaurantLng)
+    Spacer(Modifier.height(8.dp))
+    if (o.dropLat != null && o.dropLng != null) PlaceBlock(Cr.Orange, "Yetkazish — mijoz manzili", dropTitle(o.dropAddress, o.addressLabel), o.addressLabel, o.dropLat, o.dropLng)
+    else if (o.addressLabel.isNotBlank()) Text("Yetkazish: ${o.addressLabel}", color = Cr.Text, fontSize = 13.sp)
     if (o.itemsSummary.isNotBlank()) Text(o.itemsSummary, color = Cr.Muted, fontSize = 12.sp)
     Spacer(Modifier.height(8.dp))
     if (LocalShowEarnings.current) Text("Daromad: ${o.deliveryFee.som()}" + if (o.freeDelivery) " • mijozga tekin" else "", color = Cr.Orange, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)

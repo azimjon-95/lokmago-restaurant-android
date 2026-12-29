@@ -61,6 +61,13 @@ fun telegramLinks(phone: String): List<String> {
 }
 
 /** Mijozning to'liq manzili: manzil matni + izoh (podyezd, qavat, mo'ljal). */
+/** «40.87000, 71.11000» — koordinata matni (kuryer ko'rib, nusxalab, boshqa xaritaga qo'ya olishi uchun). Yo'q bo'lsa — bo'sh. */
+fun coordText(lat: Double?, lng: Double?): String =
+    if (lat == null || lng == null || !lat.isFinite() || !lng.isFinite()) "" else String.format(java.util.Locale.US, "%.5f, %.5f", lat, lng)
+
+/** Mijoz nuqtasi: avval aniq manzil (dropAddress), bo'lmasa tuman. Taom olinmaguncha ism/telefon yo'q — faqat manzil. */
+fun dropTitle(address: String, district: String): String = address.trim().ifEmpty { district.trim() }
+
 fun fullAddress(a: CActiveDto): String = listOf(a.addressLabel, a.addressNote).map { it.trim() }.filter { it.isNotEmpty() }.joinToString("\n")
 
 // ───────────── Xarita (Web Mercator, OSM plitkalari) ─────────────

@@ -8,6 +8,7 @@ import uz.lokmago.restaurant.courier.CMeReq
 import uz.lokmago.restaurant.courier.CBoardDto
 import uz.lokmago.restaurant.courier.CAcceptRes
 import uz.lokmago.restaurant.courier.COfferDto
+import uz.lokmago.restaurant.courier.CActiveDto
 import uz.lokmago.restaurant.courier.CStepReq
 import uz.lokmago.restaurant.data.remote.dto.OrderDto
 import uz.lokmago.restaurant.data.remote.dto.DeviceRegisterRequest
@@ -138,5 +139,14 @@ class ApiJsonTest {
         val s = ApiJson.encodeToString(ReservationStatusReq("rejected"))
         assertTrue(s, s.contains("\"status\":\"rejected\"")); assertFalse(s, s.contains("reason"))
         assertTrue(ApiJson.encodeToString(ReservationStatusReq("rejected", "Stol band")).contains("\"reason\":\"Stol band\""))
+    }
+
+    @Test fun `courier offer and active order carry the drop point before pickup, old servers still parse`() {
+        val offer = ApiJson.decodeFromString<COfferDto>("""{"id":"a1","restaurantLat":40.87,"restaurantLng":71.11,"dropAddress":"Pop, Navbahor 5","dropLat":40.88,"dropLng":71.12}""")
+        assertEquals(40.88, offer.dropLat); assertEquals("Pop, Navbahor 5", offer.dropAddress)
+        val active = ApiJson.decodeFromString<CActiveDto>("""{"id":"a1","customerHidden":true,"dropAddress":"Pop, Navbahor 5","dropLat":40.88,"dropLng":71.12}""")
+        assertTrue(active.customerHidden); assertEquals(71.12, active.dropLng)
+        val old = ApiJson.decodeFromString<COfferDto>("""{"id":"a2"}""")
+        assertNull(old.dropLat); assertEquals("", old.dropAddress)
     }
 }

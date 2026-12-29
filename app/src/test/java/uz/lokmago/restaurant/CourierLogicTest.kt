@@ -108,4 +108,16 @@ class CourierLogicTest {
     @Test fun `tile url`() {
         assertEquals("https://tile.openstreetmap.org/16/45000/24000.png", tileUrl(16, 45000, 24000))
     }
+
+    @Test fun `coordinates are shown with five decimals and never garbage`() {
+        assertEquals("40.87000, 71.11000", coordText(40.87, 71.11))
+        assertEquals("-33.86880, 151.20930", coordText(-33.8688, 151.2093))
+        assertEquals("", coordText(null, 71.1)); assertEquals("", coordText(40.8, null)); assertEquals("", coordText(Double.NaN, 1.0))
+    }
+
+    @Test fun `drop point title prefers the exact address, falls back to the district`() {
+        assertEquals("Pop, Navbahor 5", dropTitle(" Pop, Navbahor 5 ", "Pop tumani"))
+        assertEquals("Pop tumani", dropTitle("", "Pop tumani"))
+        assertEquals("—", dropTitle("  ", "—"))
+    }
 }

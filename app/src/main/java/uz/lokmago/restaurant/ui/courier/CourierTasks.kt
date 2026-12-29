@@ -36,13 +36,45 @@ import uz.lokmago.restaurant.util.som
 private fun etaText(min: Int?, atPlace: Boolean, place: String) = when { atPlace -> "$place yonida"; min == null -> "$place: …"; else -> "~$min daq" }
 fun orderKey(a: CActiveDto) = a.orderId.ifBlank { a.id }
 
-private fun openNav(ctx: android.content.Context, lat: Double?, lng: Double?, label: String, yandex: Boolean = false) {
+internal fun openNav(ctx: android.content.Context, lat: Double?, lng: Double?, label: String, yandex: Boolean = false) {
     if (lat == null || lng == null) return
     val primary = if (yandex) Uri.parse("yandexnavi://build_route_on_map?lat_to=$lat&lon_to=$lng") else Uri.parse("google.navigation:q=$lat,$lng&mode=d")
     val fallback = Uri.parse("geo:$lat,$lng?q=$lat,$lng(${Uri.encode(label)})")
     if (runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, primary).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure)
         runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, fallback).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
 }
+/** Nuqtani xaritada ko'rsatish (marshrutsiz): har qanday xarita ilovasi. */
+internal fun openOnMap(ctx: android.content.Context, lat: Double?, lng: Double?, label: String) {
+    if (lat == null || lng == null) return
+    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng(${Uri.encode(label)})")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+}
+
+/**
+ * Bitta nuqta: nom, manzil, KOORDINATA va «Xaritada» / «Yo'l» tugmalari. Taklifda (qabul qilishdan oldin) ham, faol buyurtmada ham
+ * ishlatiladi — kuryer yo'lda bo'lsa ham yangi buyurtmaning ikkala nuqtasini oldindan ko'rib, rejalashtiradi.
+ */
+@Composable
+internal fun PlaceBlock(color: Color, tag: String, title: String, address: String, lat: Double?, lng: Double?, trailing: String = "", note: String = "") {
+    val ctx = LocalContext.current
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Box(Modifier.padding(top = 4.dp).size(12.dp).clip(CircleShape).background(color))
+            Column(Modifier.weight(1f)) {
+                Text(tag.uppercase(), color = color, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
+                Text(title, color = Cr.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                if (address.isNotBlank() && address != title) Text(address, color = Cr.Muted, fontSize = 13.sp)
+                coordText(lat, lng).takeIf { it.isNotEmpty() }?.let { Text(it, color = Cr.Muted, fontSize = 12.sp) }
+                if (note.isNotBlank()) Text(note, color = Cr.Muted, fontSize = 12.sp)
+            }
+            if (trailing.isNotBlank()) Text(trailing, color = Cr.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        }
+        if (lat != null && lng != null) Row(Modifier.padding(start = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill("Xaritada", R.drawable.ic_map) { openOnMap(ctx, lat, lng, title) }
+            Pill("Yo'l", R.drawable.ic_map) { openNav(ctx, lat, lng, title) }
+        }
+    }
+}
+
 private fun dial(ctx: android.content.Context, phone: String) { if (phone.isNotBlank()) runCatching { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:$phone")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
 
 /** false — admin kuryerga yetkazish haqini ko'rsatmaslikni belgilagan: hamma joyda pul summalari yashiriladi. */
@@ -119,7 +151,9 @@ fun TaskCard(a: CActiveDto, route: CRouteDto?, me: CLoc?, busy: Boolean, onPicku
         Stop(Cr.Green, "Restoran", a.restaurantName, a.restaurantAddress, current = toRest, done = !toRest)
         Spacer(Modifier.height(10.dp))
         if (a.customerHidden) {
-            Stop(Cr.Orange, "Mijoz", "Tuman: ${a.addressLabel.ifBlank { "—" }}", "Ism, telefon va aniq manzil «Taomni oldim»dan keyin ochiladi" + (a.legToCustomerMin?.let { " • restorandan mijozgacha ~$it daq" } ?: ""), current = false, done = false)
+            // Manzil va koordinata oldindan ko'rinadi (yo'lda yangi buyurtmani rejalash uchun); ism va telefon — «Taomni oldim»dan keyin
+            PlaceBlock(Cr.Orange, "Mijoz manzili", dropTitle(a.dropAddress, a.addressLabel.ifBlank { "—" }), a.addressLabel, a.dropLat, a.dropLng,
+                note = "Ism va telefon «Taomni oldim»dan keyin ochiladi" + (a.legToCustomerMin?.let { " • restorandan mijozgacha ~$it daq" } ?: ""))
         } else {
             Stop(Cr.Orange, "Mijoz", a.customerName.ifBlank { "Mijoz" }, fullAddress(a), current = true, done = false)
             Spacer(Modifier.height(12.dp))
