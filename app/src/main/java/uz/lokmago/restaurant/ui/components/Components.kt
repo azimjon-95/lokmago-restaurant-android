@@ -138,6 +138,7 @@ fun OrderCard(order: Order, modifier: Modifier = Modifier, highlight: Boolean = 
                 Text(order.payment.label, color = Lg.TextSecondary, fontSize = Dt.fontMeta)
             }
             DeliveryWhoBanner(order, compact = compact)
+            GiftBanner(order, compact = true)
             order.courier?.let { CourierEtaLine(it) }
             order.cashFromCourier?.let { CashFromCourierLine(it, order.status) }
         }
@@ -179,6 +180,46 @@ fun DeliveryWhoBanner(order: Order, modifier: Modifier = Modifier, compact: Bool
         }
     }
 }
+
+/**
+ * LokmaGo aksiyasi: taomga qo'shib BEPUL beriladigan sovg'a (masalan 1 l Coca-Cola) va/yoki tekin yetkazish. Oshxona unutmasin — ro'yxat,
+ * tafsilot va signal oynasida bir xil belgi. [compact] — faqat nomi; to'liq — kim to'lashi ham yoziladi.
+ */
+@Composable
+fun GiftBanner(order: Order, modifier: Modifier = Modifier, compact: Boolean = false) {
+    if (order.gifts.isEmpty() && !order.freeDelivery) return
+    val gold = Color(0xFFFFC53D)
+    val shape = RoundedCornerShape(if (compact) 10.dp else 14.dp)
+    Column(
+        modifier.fillMaxWidth().clip(shape).background(gold.copy(alpha = 0.14f)).border(if (compact) 1.dp else 2.dp, gold, shape)
+            .padding(horizontal = 12.dp, vertical = if (compact) 7.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (order.gifts.isNotEmpty()) {
+            if (!compact) Text("Sovg'a: mijozga bepul qo'shib bering", color = gold, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            order.gifts.forEach { g ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LgIcon(R.drawable.ic_gift, gold, if (compact) 18.dp else 24.dp)
+                    Text("${g.quantity}× ${g.name}", color = Lg.Text, fontSize = if (compact) 14.sp else 18.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.weight(1f))
+                    if (!compact && g.reimburse > 0) Text("+${(g.reimburse * g.quantity).som()}", color = Lg.GreenText, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            if (!compact) Text("Mijozdan pul olinmaydi." + if (order.gifts.any { it.reimburse > 0 }) " Sovg'a pulini buyurtma yetkazilgach LokmaGo hisobingizga qo'shadi." else "", color = Lg.TextSecondary, fontSize = 13.sp)
+        }
+        if (order.freeDelivery) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LgIcon(R.drawable.ic_delivery, gold, 18.dp)
+            Text(if (compact) "Tekin yetkazish" else "Tekin yetkazish: mijozdan yetkazish puli so'ramang", color = Lg.Text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** Mijozning buyurtmaga izohi — oshxona birinchi ko'rishi kerak. */
+@Composable
+fun CustomerNote(text: String, modifier: Modifier = Modifier, maxLines: Int = Int.MAX_VALUE) =
+    Row(modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lg.CardHigh).padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        LgIcon(R.drawable.ic_message, Lg.Orange, 18.dp)
+        Text(text, color = Lg.Text, fontSize = 15.sp, maxLines = maxLines, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+    }
 
 /** Bepul yetkazish chegarasidan oshgan buyurtma: LokmaGo kuryeri kelmaydi — restoran o'zi yetkazadi. */
 @Composable

@@ -26,6 +26,7 @@ class LokmaFcmService : FirebaseMessagingService() {
     @Inject lateinit var courierNotifier: uz.lokmago.restaurant.courier.CourierNotifier
     @Inject lateinit var courierAlerts: uz.lokmago.restaurant.courier.CourierOfferAlerts
     @Inject lateinit var reservationNotifier: uz.lokmago.restaurant.alert.ReservationNotifier
+    @Inject lateinit var reservationAlerts: uz.lokmago.restaurant.alert.ReservationAlerts
 
     /** The token rotated (reinstall, data cleared, Google decided): remember it and tell the server (retries by itself). */
     override fun onNewToken(token: String) {
@@ -69,8 +70,8 @@ class LokmaFcmService : FirebaseMessagingService() {
         if (session.token == null) return                       // logged out: ignore
         when (m) {
             is PushMessage.CourierOffer, is PushMessage.CourierOfferClosed, is PushMessage.CourierNotice, is PushMessage.AppUpdate -> Unit
-            is PushMessage.ReservationNew -> reservationNotifier.notifyNewReservation(m.reservationId, m.title, m.body)
-            is PushMessage.ReservationClosed -> reservationNotifier.cancelReservation(m.reservationId)
+            is PushMessage.ReservationNew -> reservationAlerts.onPush(m.reservationId, m.title, m.body)
+            is PushMessage.ReservationClosed -> reservationAlerts.onClosed(m.reservationId)
             is PushMessage.MorningCheck -> reservationNotifier.notifyMorning(m.title, m.body, m.reminder)
             is PushMessage.Test -> coordinator.onTestPush(m.title, m.body)
             is PushMessage.NewOrder -> {

@@ -19,6 +19,8 @@ interface LokmaApi {
     /** Stol bronlari (restoran ilovasi uchun ixcham ro'yxat) va holatini o'zgartirish. */
     @GET("panel/reservations/app") suspend fun reservations(): List<ReservationDto>
     @PATCH("panel/reservations/{id}/status") suspend fun reservationStatus(@Path("id") id: String, @Body body: ReservationStatusReq)
+    /** Hozirgi LokmaGo aksiyalari. Eski serverda yo'q (404) — e'tiborsiz. */
+    @GET("panel/lokma-promos") suspend fun promos(): List<PromoDto>
     /** Ertalabki eslatma: «Hammasi bor». */
     @POST("panel/morning-check/all-ok") suspend fun morningAllOk()
     /** Admin e'lon qilgan joriy versiya (Google Play) — ilova o'z build raqami bilan solishtiradi. */

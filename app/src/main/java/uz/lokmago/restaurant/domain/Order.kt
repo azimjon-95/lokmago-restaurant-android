@@ -42,9 +42,14 @@ data class OrderItem(
     val price: Long,
     val imageUrl: String? = null,
     val dishId: String? = null,
+    /** Shu taomga mijoz izohi («achchiqsiz»). */
+    val note: String? = null,
 ) {
     val lineTotal get() = price * quantity
 }
+
+/** LokmaGo sovg'asi (masalan 1 l Coca-Cola): restoran taomga qo'shib BEPUL beradi, [reimburse] so'mni LokmaGo qoplaydi (bitta dona uchun). */
+data class Gift(val name: String, val quantity: Int, val reimburse: Long)
 
 data class Order(
     val id: String,
@@ -74,7 +79,16 @@ data class Order(
     /** Bekor qilingan buyurtma: sabab va bekor qilingan vaqt (serverda bo'lsa). */
     val cancelReason: String? = null,
     val cancelledAtMillis: Long? = null,
+    /** LokmaGo aksiyasi bo'yicha qo'shib beriladigan sovg'alar. */
+    val gifts: List<Gift> = emptyList(),
+    /** LokmaGo «tekin yetkazish» aksiyasi: mijozdan yetkazish puli so'ralmaydi. */
+    val freeDelivery: Boolean = false,
+    /** Mijozning buyurtmaga izohi. */
+    val customerNote: String? = null,
 ) {
+    /** «1× 1 l Coca-Cola, 2× Non» yoki null. */
+    val giftText: String? get() = gifts.takeIf { it.isNotEmpty() }?.joinToString(", ") { "${it.quantity}× ${it.name}" }
+
     /** Next action the restaurant can take, or null when nothing is left to do. */
     fun nextAction(): NextAction? = if (lokmaDelivers && fulfillment == Fulfillment.DELIVERY &&
         (status == OrderStatus.READY || status == OrderStatus.DELIVERING)) null else when (status) {

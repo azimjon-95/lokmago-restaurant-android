@@ -68,6 +68,10 @@ fun LokmaGoRoot(
     val alertVisible by vm.alertVisible.collectAsStateWithLifecycle()
     val silenced by vm.silenced.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
+    val reservations by vm.reservations.collectAsStateWithLifecycle()
+    val reservationVisible by vm.reservationVisible.collectAsStateWithLifecycle()
+    val reservationBusy by vm.reservationBusy.collectAsStateWithLifecycle()
+    val reservationError by vm.reservationError.collectAsStateWithLifecycle()
     val stoppedCount by vm.stoppedCount.collectAsStateWithLifecycle()
     val req by openRequest.collectAsStateWithLifecycle()
     val ready by updateReady.collectAsStateWithLifecycle()
@@ -95,7 +99,7 @@ fun LokmaGoRoot(
         val r = req ?: return@LaunchedEffect
         if (session == null) return@LaunchedEffect
         if (r.fromAlert) vm.showAlert()
-        else if (r.target == MainActivity.TARGET_RESERVATIONS) { vm.minimize(); if (nav.currentDestination?.route != "reservations") nav.navigate("reservations") }
+        else if (r.target == MainActivity.TARGET_RESERVATIONS) { vm.minimize(); vm.hideReservation(); if (nav.currentDestination?.route != "reservations") nav.navigate("reservations") }
         else if (r.target == MainActivity.TARGET_STOP) { vm.minimize(); stopJump++ }
         else if (r.orderId != null) { vm.minimize(); nav.navigate("order/${r.orderId}") }
     }
@@ -121,6 +125,10 @@ fun LokmaGoRoot(
                 state = queue, silenced = silenced, busy = busy, online = online,
                 onAccept = vm::acceptHead, onSilence = vm::silence, onDefer = vm::deferHead,
                 onOpen = { id -> vm.minimize(); nav.navigate("order/$id") }, onMinimize = vm::minimize,
+            )
+            if (reservationVisible) uz.lokmago.restaurant.ui.reservations.ReservationAlertScreen(
+                items = reservations, busy = reservationBusy, error = reservationError,
+                onAccept = { vm.acceptReservation(it) }, onReject = { id, reason -> vm.rejectReservation(id, reason) }, onLater = vm::reservationLater,
             )
             if (blocking) UpdateGate(onRetryUpdate)
         }

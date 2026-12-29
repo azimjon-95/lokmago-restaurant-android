@@ -11,8 +11,10 @@ import uz.lokmago.restaurant.data.remote.dto.ReservationStatusReq
 class ReservationRepository @Inject constructor(private val api: LokmaApi) {
     suspend fun list(): List<ReservationDto> = apiCall { api.reservations() }
 
-    suspend fun accept(id: String) { apiCall { api.reservationStatus(id, ReservationStatusReq("confirmed")) } }
-    suspend fun reject(id: String, reason: String? = null) { apiCall { api.reservationStatus(id, ReservationStatusReq("rejected", reason?.trim()?.take(200)?.ifEmpty { null })) } }
+    suspend fun accept(id: String) { weakNet { apiCall { api.reservationStatus(id, ReservationStatusReq("confirmed")) } } }
+    suspend fun reject(id: String, reason: String? = null) { weakNet { apiCall { api.reservationStatus(id, ReservationStatusReq("rejected", reason?.trim()?.take(200)?.ifEmpty { null })) } } }
+
+    suspend fun promos(): List<uz.lokmago.restaurant.data.remote.dto.PromoDto> = apiCall { api.promos() }
 
     /** Ertalabki eslatma: «Hammasi bor». */
     suspend fun morningAllOk() { apiCall { api.morningAllOk() } }

@@ -51,7 +51,8 @@ object CourierModule {
             level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
             redactHeader("Authorization")
         })
-        .connectTimeout(15, TimeUnit.SECONDS).readTimeout(20, TimeUnit.SECONDS).writeTimeout(20, TimeUnit.SECONDS).build()
+        // zaif tarmoq (2G/EDGE): javobni uzoqroq kutamiz; ping — o'lib qolgan HTTP/2 ulanishni tez aniqlaydi (aks holda har so'rov unda osilib qolardi)
+        .connectTimeout(20, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).writeTimeout(30, TimeUnit.SECONDS).pingInterval(20, TimeUnit.SECONDS).build()
 
     @Provides @Singleton
     fun courierApi(@CourierHttp client: OkHttpClient, json: Json): CourierApi = Retrofit.Builder()

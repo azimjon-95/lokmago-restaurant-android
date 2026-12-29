@@ -25,6 +25,8 @@ sealed interface SocketEvent {
     data class OrderUpdated(val order: Order) : SocketEvent
     /** Server to'liq ko'rinishni bera olmagan (`{ _id, status }`) — buyurtma serverdan qayta o'qiladi. */
     data class OrderTouched(val orderId: String) : SocketEvent
+    /** Stol broni yaratildi / holati o'zgardi — ro'yxat API'dan qayta o'qiladi. */
+    data object ReservationsTouched : SocketEvent
     /** Delivery-completion reminder — payload is minimal (orderId + count), not a full order. */
     data class DeliveryReminder(val orderId: String, val reminderCount: Int) : SocketEvent
 }
@@ -70,6 +72,8 @@ class SocketManager @Inject constructor(private val json: Json) {
             on("order:courier-eta") { a -> (a.getOrNull(0) as? org.json.JSONObject)?.optString("orderId")?.takeIf { it.isNotBlank() }?.let { _events.tryEmit(SocketEvent.OrderTouched(it)) } }
             on("dish:stop") { a -> _events.tryEmit(SocketEvent.MenuChanged((a.getOrNull(0) as? org.json.JSONObject)?.optInt("stoppedCount", -1)?.takeIf { it >= 0 })) }
             on("dish:update") { _events.tryEmit(SocketEvent.MenuChanged()) }
+            on("reservation:new") { _events.tryEmit(SocketEvent.ReservationsTouched) }
+            on("reservation:update") { _events.tryEmit(SocketEvent.ReservationsTouched) }
             on("order:delivery-reminder") { a -> parseReminder(a)?.let { _events.tryEmit(SocketEvent.DeliveryReminder(it.orderId, it.reminderCount)) } }
             connect()
         }

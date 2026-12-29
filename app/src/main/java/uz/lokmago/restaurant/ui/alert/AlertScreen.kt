@@ -7,8 +7,10 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -72,8 +74,9 @@ fun AlertScreen(
                 Text("Restoran", color = Lg.Muted, fontSize = 12.sp)
             }
         }
-        Spacer(Modifier.weight(1f))
-        LgIcon(R.drawable.ic_cloche, Lg.Orange, 84.dp)
+        // O'rta qism kichik ekranda suriladi: sovg'a, izoh va navbat ko'p bo'lsa ham «Qabul qilish» tugmasi ekrandan chiqib ketmaydi
+        Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+        LgIcon(R.drawable.ic_cloche, Lg.Orange, 72.dp)
         Spacer(Modifier.height(16.dp))
         Text(
             "YANGI BUYURTMA", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp,
@@ -91,8 +94,11 @@ fun AlertScreen(
         // Kim yetkazadi — katta ramkali belgi (restoran kuryeri / LokmaGo kuryeri): signal oynasida ham bir qarashda ajraladi
         if (head.deliveryWhoTitle() != null) { Spacer(Modifier.height(12.dp)); uz.lokmago.restaurant.ui.components.DeliveryWhoBanner(head) }
 
+        if (head.gifts.isNotEmpty() || head.freeDelivery) { Spacer(Modifier.height(10.dp)); uz.lokmago.restaurant.ui.components.GiftBanner(head, compact = true) }
+        head.customerNote?.let { Spacer(Modifier.height(10.dp)); uz.lokmago.restaurant.ui.components.CustomerNote(it, maxLines = 2) }
+
         if (state.waiting.isNotEmpty()) {
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(16.dp))
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Lg.Card).padding(12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     LgIcon(R.drawable.ic_queue, Lg.Orange, 18.dp)
@@ -107,7 +113,8 @@ fun AlertScreen(
                 }
             }
         }
-        Spacer(Modifier.weight(1f))
+        }
+        Spacer(Modifier.height(8.dp))
 
         // The speaker button IS the mute control (tap = silence the alarm; the order stays pending). The old red "Signalni to'xtatish" button is gone.
         Box(

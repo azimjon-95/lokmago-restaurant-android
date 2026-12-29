@@ -68,7 +68,7 @@ class CourierOfferActivity : ComponentActivity() {
 
     /** @return xato matni yoki null (muvaffaqiyat — kuryer ekraniga o'tadi). */
     private suspend fun accept(id: String): String? = try {
-        courierCall { api.accept(id) }
+        uz.lokmago.restaurant.data.repo.weakNet { courierCall { api.accept(id) } }
         alerts.remove(id)
         // telefon qulfli bo'lsa — qulfni ochishni so'raymiz, keyin kuryer ekrani
         runCatching { getSystemService(KeyguardManager::class.java)?.requestDismissKeyguard(this, null) }

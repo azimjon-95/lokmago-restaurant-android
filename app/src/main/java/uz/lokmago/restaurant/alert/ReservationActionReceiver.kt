@@ -7,6 +7,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import uz.lokmago.restaurant.data.repo.AppError
 import uz.lokmago.restaurant.data.repo.ReservationRepository
 import uz.lokmago.restaurant.di.AppScope
 
@@ -18,22 +19,27 @@ import uz.lokmago.restaurant.di.AppScope
 class ReservationActionReceiver : BroadcastReceiver() {
     @Inject lateinit var repo: ReservationRepository
     @Inject lateinit var notifier: ReservationNotifier
+    @Inject lateinit var alerts: ReservationAlerts
     @Inject @AppScope lateinit var scope: CoroutineScope
 
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra(EXTRA_ID).orEmpty()
         val pending = goAsync()
-        scope.launch {
+        // Amal ilova doirasida davom etadi (zaif internetda qayta uriniladi); receiver esa ~9 s dan ortiq ushlab turilmaydi (ANR bo'lmasin)
+        val work = scope.launch {
             try {
                 when (intent.action) {
-                    ACTION_ACCEPT -> if (OBJECT_ID.matches(id)) { repo.accept(id); notifier.cancelReservation(id) }
-                    ACTION_REJECT -> if (OBJECT_ID.matches(id)) { repo.reject(id); notifier.cancelReservation(id) }
+                    ACTION_ACCEPT -> if (OBJECT_ID.matches(id)) alerts.accept(id)
+                    ACTION_REJECT -> if (OBJECT_ID.matches(id)) alerts.reject(id)
                     ACTION_MORNING_OK -> { repo.morningAllOk(); notifier.cancelMorning() }
                 }
-            } catch (_: Exception) {
-                // tarmoq/server xatosi: bildirishnoma qoladi, foydalanuvchi ilovadan bajaradi
-            } finally { pending.finish() }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (_: AppError.ReservationClosed) { /* boshqa xodim / mijoz hal qilgan — bildirishnoma allaqachon yopildi */ }
+            catch (_: Exception) {
+                if (OBJECT_ID.matches(id)) notifier.notifyWaiting(id, "⚠️ Bron javobi yuborilmadi", "Internet zaif. Qayta bosing yoki ilovani oching.")
+            }
         }
+        scope.launch { try { kotlinx.coroutines.withTimeoutOrNull(9_000) { work.join() } } finally { pending.finish() } }
     }
 
     companion object {

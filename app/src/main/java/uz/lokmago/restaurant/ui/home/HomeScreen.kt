@@ -39,24 +39,29 @@ import uz.lokmago.restaurant.ui.theme.Dt
 import uz.lokmago.restaurant.ui.theme.Lg
 import uz.lokmago.restaurant.util.som
 
-data class HomeUi(val stats: DayStats? = null, val recent: List<Order> = emptyList(), val refreshing: Boolean = false, val error: String? = null, val reservationsPending: Int = 0)
+data class HomeUi(val stats: DayStats? = null, val recent: List<Order> = emptyList(), val refreshing: Boolean = false, val error: String? = null, val reservationsPending: Int = 0,
+    val promos: List<uz.lokmago.restaurant.data.remote.dto.PromoDto> = emptyList())
 
 @OptIn(FlowPreview::class)
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val repo: OrderRepository, private val coordinator: OrderCoordinator, session: SessionStore,
-    private val reservations: uz.lokmago.restaurant.data.repo.ReservationRepository,
+    private val reservations: uz.lokmago.restaurant.data.repo.ReservationRepository, alerts: uz.lokmago.restaurant.alert.ReservationAlerts,
 ) : ViewModel() {
     val ui = MutableStateFlow(HomeUi())
     val restaurant = session.session
 
     init {
         refresh()
+        viewModelScope.launch { alerts.pending.collect { l -> ui.value = ui.value.copy(reservationsPending = l.size) } }     // jonli: push, soket va muntazam o'qishdan
         // Bir necha hodisa ketma-ket kelsa (qabul → tayyorlanmoqda → ...) bitta yangilanish: server so'rovlari 4 baravar kam
         viewModelScope.launch { merge(coordinator.changes, coordinator.arrivals).debounce(900).collect { load() } }
     }
 
-    fun refresh() { viewModelScope.launch { ui.value = ui.value.copy(refreshing = true); coordinator.syncPending(); load(); ui.value = ui.value.copy(refreshing = false) } }
+    fun refresh() { viewModelScope.launch { ui.value = ui.value.copy(refreshing = true); coordinator.syncPending(); load(); loadPromos(); ui.value = ui.value.copy(refreshing = false) } }
+
+    /** Hozirgi LokmaGo aksiyalari (eski server yoki internet yo'q — jim). */
+    private suspend fun loadPromos() { runCatching { reservations.promos() }.onSuccess { ui.value = ui.value.copy(promos = it) } }
 
     private suspend fun load() {
         runCatching {
@@ -64,8 +69,6 @@ class HomeViewModel @Inject constructor(
             val recent = repo.list(null).filter { it.status != OrderStatus.NEW }.take(5)
             ui.value = ui.value.copy(stats = stats, recent = recent, error = null)
         }.onFailure { ui.value = ui.value.copy(error = "Ma'lumotlarni yuklab bo'lmadi") }
-        // javob kutayotgan stol bronlari soni (xato bo'lsa — eski qiymat qoladi, asosiy ekranni buzmaydi)
-        runCatching { reservations.list().count { it.status == "pending" } }.onSuccess { ui.value = ui.value.copy(reservationsPending = it) }
     }
 }
 
@@ -122,16 +125,16 @@ fun HomeScreen(
             // ---- stol bronlari: javob kutayotgani bo'lsa katta ogohlantirish ----
             if (ui.reservationsPending > 0) item {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Dt.radiusCard)).background(Lg.Orange.copy(alpha = 0.16f))
-                        .border(2.dp, Lg.Orange, RoundedCornerShape(Dt.radiusCard)).clickable(onClick = onOpenReservations).padding(14.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(Dt.radiusCard)).background(Lg.Purple.copy(alpha = 0.20f))
+                        .border(2.dp, Lg.Purple, RoundedCornerShape(Dt.radiusCard)).clickable(onClick = onOpenReservations).padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
-                    LgIcon(R.drawable.ic_calendar, Lg.Orange, 28.dp)
+                    LgIcon(R.drawable.ic_calendar, Lg.Text, 28.dp)
                     Column(Modifier.weight(1f)) {
                         Text("${ui.reservationsPending} ta yangi stol broni", color = Lg.Text, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
                         Text("Qabul qilish yoki rad etish uchun bosing", color = Lg.TextSecondary, fontSize = 13.sp)
                     }
-                    LgIcon(R.drawable.ic_chevron_right, Lg.Orange, 20.dp)
+                    LgIcon(R.drawable.ic_chevron_right, Lg.Text, 20.dp)
                 }
             }
 
@@ -173,6 +176,23 @@ fun HomeScreen(
                             }
                         }
                         deltaText(s.revenueDeltaPct, "%")?.let { Text(it, color = Lg.GreenText, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+                    }
+                }
+            }
+
+            // ---- LokmaGo aksiyalari: sovg'a (masalan Coca-Cola) oldindan tayyor tursin ----
+            if (ui.promos.isNotEmpty()) item {
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(Dt.radiusCard)).background(Lg.Card).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("LokmaGo aksiyalari", color = Lg.Text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                    ui.promos.forEach { p ->
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            LgIcon(if (p.type == "free_delivery") R.drawable.ic_delivery else R.drawable.ic_gift, Lg.Orange, 22.dp)
+                            Column(Modifier.weight(1f)) {
+                                Text(if (p.type == "free_delivery") "Tekin yetkazib berish" else "${p.quantity}× ${p.itemName}", color = Lg.Text, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                Text(if (p.minAmount > 0) "${p.minAmount.toLong().som()} dan oshgan buyurtmaga" else "Har bir buyurtmaga", color = Lg.TextSecondary, fontSize = 13.sp)
+                            }
+                            if (p.reimburse > 0) Text("+${(p.reimburse * p.quantity).toLong().som()}", color = Lg.GreenText, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        }
                     }
                 }
             }

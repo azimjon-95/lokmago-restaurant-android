@@ -32,6 +32,7 @@ class AppViewModel @Inject constructor(
     private val settings: SettingsStore,
     private val menu: MenuStore,
     private val updates: uz.lokmago.restaurant.update.AppUpdateRepository,
+    private val reservationAlerts: uz.lokmago.restaurant.alert.ReservationAlerts,
 ) : ViewModel() {
 
     val session = sessionStore.session
@@ -59,7 +60,30 @@ class AppViewModel @Inject constructor(
     val busy = MutableStateFlow(false)
     val messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
+    // ---- stol bronlari oynasi: buyurtma signali birinchi navbatda, bron undan keyin ----
+    val reservations = reservationAlerts.pending
+    private val reservationHidden = MutableStateFlow(false)
+    val reservationVisible: StateFlow<Boolean> = combine(session, reservations, reservationHidden, alertVisible) { s, r, h, order -> s != null && r.isNotEmpty() && !h && !order }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+    val reservationBusy = MutableStateFlow(false)
+    val reservationError = MutableStateFlow<String?>(null)
+    fun acceptReservation(id: String) = reservationAct("Bron qabul qilindi") { reservationAlerts.accept(id) }
+    fun rejectReservation(id: String, reason: String?) = reservationAct("Bron rad etildi") { reservationAlerts.reject(id, reason) }
+    fun reservationLater() { reservationHidden.value = true; reservationError.value = null; reservationAlerts.snooze() }
+    fun hideReservation() { reservationHidden.value = true }
+    private fun reservationAct(ok: String, block: suspend () -> Unit) {
+        if (reservationBusy.value) return
+        reservationBusy.value = true; reservationError.value = null
+        viewModelScope.launch {
+            try { block(); messages.emit(ok) }
+            catch (e: uz.lokmago.restaurant.data.repo.AppError.ReservationClosed) { messages.emit(e.message.orEmpty()) }
+            catch (e: uz.lokmago.restaurant.data.repo.AppError) { reservationError.value = e.message }
+            finally { reservationBusy.value = false }
+        }
+    }
+
     init {
+        viewModelScope.launch { reservationAlerts.ringing.collect { reservationHidden.value = false } }      // har signalda oyna qaytadi
         // "Avto yangilash": while the app is open, re-sync the pending orders every N seconds as a safety net behind the socket.
         viewModelScope.launch {
             settings.state.map { it.autoRefreshSec }.distinctUntilChanged().collectLatest { sec ->
@@ -94,7 +118,7 @@ class AppViewModel @Inject constructor(
         val now = android.os.SystemClock.elapsedRealtime()
         if (!force && now - lastSync < 20_000L) return
         lastSync = now
-        viewModelScope.launch { coordinator.syncPending(); menu.reconcile(); devices.ensureRegistered(); devices.syncPolicy() }
+        viewModelScope.launch { coordinator.syncPending(); reservationAlerts.sync(); menu.reconcile(); devices.ensureRegistered(); devices.syncPolicy() }
         viewModelScope.launch { updates.refresh() }
         viewModelScope.launch { auth.sendCrashIfAny() }
     }

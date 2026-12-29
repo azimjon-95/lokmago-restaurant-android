@@ -33,9 +33,12 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import uz.lokmago.restaurant.R
-import uz.lokmago.restaurant.alert.ReservationNotifier
+import uz.lokmago.restaurant.alert.ReservationAlerts
 import uz.lokmago.restaurant.data.remote.dto.ReservationDto
 import uz.lokmago.restaurant.data.repo.AppError
 import uz.lokmago.restaurant.data.repo.ReservationRepository
@@ -49,31 +52,34 @@ data class ReservationsUi(
 )
 
 @HiltViewModel
-class ReservationsViewModel @Inject constructor(private val repo: ReservationRepository, private val notifier: ReservationNotifier) : ViewModel() {
+class ReservationsViewModel @Inject constructor(private val repo: ReservationRepository, private val alerts: ReservationAlerts) : ViewModel() {
     val ui = MutableStateFlow(ReservationsUi())
-    init { load() }
+    init {
+        load()
+        // yangi bron keldi / boshqa telefon javob berdi — ro'yxat o'zi yangilanadi
+        viewModelScope.launch { alerts.pending.map { l -> l.map { it.id } }.distinctUntilChanged().drop(1).collect { load() } }
+    }
 
     fun load() {
         viewModelScope.launch {
             try {
                 val list = repo.list()
                 ui.value = ui.value.copy(items = list, loading = false, error = null)
-                // ro'yxatda yo'q bronlarning signali qolib ketmasin (boshqa telefon javob bergan)
-                list.filter { it.status != "pending" }.forEach { notifier.cancelReservation(it.id) }
+                alerts.adopt(list)                                   // signal navbati ham shu ro'yxatga mos
             } catch (e: AppError) { ui.value = ui.value.copy(loading = false, error = e.message) }
             catch (e: Exception) { ui.value = ui.value.copy(loading = false, error = "Bronlarni yuklab bo'lmadi") }
         }
     }
 
-    fun accept(id: String) = act(id, "Bron qabul qilindi") { repo.accept(id) }
-    fun reject(id: String, reason: String?) = act(id, "Bron rad etildi") { repo.reject(id, reason) }
+    fun accept(id: String) = act(id, "Bron qabul qilindi") { alerts.accept(id) }
+    fun reject(id: String, reason: String?) = act(id, "Bron rad etildi") { alerts.reject(id, reason) }
     fun clearMessage() { ui.value = ui.value.copy(message = null) }
 
     private fun act(id: String, ok: String, block: suspend () -> Unit) {
         if (ui.value.busyId != null) return
         ui.value = ui.value.copy(busyId = id, message = null)
         viewModelScope.launch {
-            try { block(); notifier.cancelReservation(id); ui.value = ui.value.copy(busyId = null, message = ok); load() }
+            try { block(); ui.value = ui.value.copy(busyId = null, message = ok); load() }
             catch (e: AppError) { ui.value = ui.value.copy(busyId = null, message = e.message); load() }
             catch (e: Exception) { ui.value = ui.value.copy(busyId = null, message = "Bajarilmadi. Internetni tekshiring.") }
         }
@@ -128,10 +134,10 @@ fun ReservationsScreen(onBack: () -> Unit, vm: ReservationsViewModel = hiltViewM
 }
 
 @Composable
-private fun ReservationCard(r: ReservationDto, busy: Boolean, anyBusy: Boolean, onAccept: () -> Unit, onReject: () -> Unit) {
+internal fun ReservationCard(r: ReservationDto, busy: Boolean, anyBusy: Boolean, onAccept: () -> Unit, onReject: () -> Unit) {
     val ctx = LocalContext.current
     val pending = r.status == "pending"
-    val accent = if (pending) Lg.Orange else Lg.Green
+    val accent = if (pending) Lg.Purple else Lg.Green
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(Dt.radiusCard)).background(Lg.Card)
             .border(if (pending) 2.dp else 1.dp, accent.copy(alpha = if (pending) 0.9f else 0.35f), RoundedCornerShape(Dt.radiusCard)).padding(16.dp),
@@ -175,7 +181,7 @@ private fun ReservationCard(r: ReservationDto, busy: Boolean, anyBusy: Boolean, 
 }
 
 @Composable
-private fun RejectDialog(r: ReservationDto, onDismiss: () -> Unit, onConfirm: (String?) -> Unit) {
+internal fun RejectDialog(r: ReservationDto, onDismiss: () -> Unit, onConfirm: (String?) -> Unit) {
     val reasons = listOf("Stol band", "Shu vaqtda ishlamaymiz", "Joy yetarli emas")
     AlertDialog(
         onDismissRequest = onDismiss, containerColor = Lg.Card,

@@ -15,6 +15,7 @@ import uz.lokmago.restaurant.courier.*
 import uz.lokmago.restaurant.data.local.CourierSession
 import uz.lokmago.restaurant.data.local.SessionStore
 import uz.lokmago.restaurant.data.repo.AppError
+import uz.lokmago.restaurant.data.repo.weakNet
 
 data class CourierUi(
     val loaded: Boolean = false, val onShift: Boolean = false, val shift: CShiftDto? = null,
@@ -161,7 +162,7 @@ class CourierViewModel @Inject constructor(
         if (ui.value.busy) return@launch
         ui.value = ui.value.copy(busy = true, offerError = null)
         try {
-            courierCall { api.accept(id) }
+            weakNet { courierCall { api.accept(id) } }          // server takrorni xavfsiz qabul qiladi (o'sha kuryer — xato emas)
             alerts.remove(id); routeAt = 0
             ui.value = ui.value.copy(busy = false, offers = ui.value.offers.filter { it.id != id })
             onOk(); load()
@@ -173,7 +174,7 @@ class CourierViewModel @Inject constructor(
     /** «Rad etish»: shu telefonda boshqa jiringlamaydi. */
     fun reject(id: String) { alerts.dismiss(id); ui.value = ui.value.copy(offerError = null) }
     /** «Taomni oldim» (aynan shu buyurtma) — mijoz ma'lumoti ochiladi; keyingi qadam «Topshirdim». */
-    fun pickup(orderId: String) = act { courierCall { api.pickup(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Taom olindi ✓ — mijoz ma'lumoti ochildi"); load() }
+    fun pickup(orderId: String) = act { weakNet { courierCall { api.pickup(CStepReq(orderId)) } }; routeAt = 0; ui.value = ui.value.copy(message = "Taom olindi ✓ — mijoz ma'lumoti ochildi"); load() }
     fun deliver(orderId: String) = act { courierCall { api.deliver(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Buyurtma topshirildi ✓"); load(); loadStats() }
     /** «Buyurtmadan voz kechish» — taom olinmagan bo'lsa; buyurtma boshqa kuryerga o'tadi. */
     fun release(orderId: String) = act { courierCall { api.release(CStepReq(orderId)) }; routeAt = 0; ui.value = ui.value.copy(message = "Buyurtma qutiga qaytarildi"); load() }

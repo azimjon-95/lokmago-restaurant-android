@@ -72,6 +72,10 @@ import uz.lokmago.restaurant.domain.*
     /** Bekor qilingan buyurtma: restoran/admin ko'rsatgan sabab va vaqt (bo'sh bo'lishi mumkin). */
     val cancelReason: String? = null,
     val cancelledAt: String? = null,
+    /** LokmaGo sovg'a-bonusi (Order.bonusItems) va tekin yetkazish aksiyasi. */
+    val bonusItems: List<GiftDto> = emptyList(),
+    val freeDelivery: FreeDeliveryDto? = null,
+    val customerNote: String? = null,
 ) {
     /** Soketdagi qisqa `{ _id, status }` (to'liq ko'rinish olinmaganda) — to'liq buyurtma emas. */
     val isPartial: Boolean get() = createdAt == null
@@ -98,11 +102,19 @@ import uz.lokmago.restaurant.domain.*
         lokmaDelivers = lokmaCourier != null,
         cashFromCourier = lokmaCourier?.cashFromCourierSom?.takeIf { it > 0 }?.roundToLong(),
         selfDelivery = selfDelivery,
+        gifts = bonusItems.filter { it.itemName.isNotBlank() }.map { Gift(it.itemName.trim(), it.quantity.coerceAtLeast(1), it.reimburse.roundToLong()) },
+        freeDelivery = (freeDelivery?.amount ?: 0.0) > 0 && fulfillment == "delivery",
+        customerNote = customerNote?.trim()?.takeIf { it.isNotEmpty() },
         cancelReason = cancelReason?.trim()?.takeIf { it.isNotEmpty() },
         cancelledAtMillis = cancelledAt?.let { runCatching { Instant.parse(it).toEpochMilli() }.getOrNull() },
         courier = lokmaCourier?.takeIf { it.assigned }?.let { CourierInfo(it.name.ifBlank { "Kuryer" }, it.phone.takeIf { p -> p.isNotBlank() }, it.etaMin, it.atRestaurant, !it.pickedUpAt.isNullOrBlank()) },
     )
 }
+
+@Serializable data class GiftDto(val itemName: String = "", val quantity: Int = 1, val reimburse: Double = 0.0)
+@Serializable data class FreeDeliveryDto(val amount: Double = 0.0)
+/** GET /api/panel/lokma-promos — hozir amal qilayotgan LokmaGo aksiyalari (sovg'ani oldindan tayyorlab qo'yish uchun). */
+@Serializable data class PromoDto(val id: String = "", val type: String = "gift", val itemName: String = "", val quantity: Int = 1, val minAmount: Double = 0.0, val reimburse: Double = 0.0)
 
 @Serializable data class LokmaCourierDto(
     val assigned: Boolean = false, val name: String = "", val phone: String = "", val vehicle: String = "",
@@ -115,7 +127,7 @@ import uz.lokmago.restaurant.domain.*
 fun OrderItemDto.toDomain(): OrderItem {
     val opts = selectedOptions.map { it.name.trim() }.filter { it.isNotEmpty() }
     val title = if (opts.isEmpty()) name else "$name (${opts.joinToString(", ")})"
-    return OrderItem(title, quantity, unitPrice.roundToLong(), null, dishId)
+    return OrderItem(title, quantity, unitPrice.roundToLong(), null, dishId, note?.trim()?.takeIf { it.isNotEmpty() })
 }
 
 @Serializable data class StatusRequest(val status: String)

@@ -38,15 +38,18 @@ class OrderRepository @Inject constructor(private val api: LokmaApi) {
      * (boshqa telefon/panel ulgurgan) — foydalanuvchiga "allaqachon qabul qilingan" deyiladi.
      */
     suspend fun accept(id: String): Order {
-        val r = apiCall { api.setStatus(id, StatusRequest(OrderStatus.ACCEPTED.api)) }
-        if (r.changed == false) throw AppError.AlreadyHandled()
+        var retried = false
+        val r = weakNet({ retried = true }) { apiCall { api.setStatus(id, StatusRequest(OrderStatus.ACCEPTED.api)) } }
+        // Takrorda «allaqachon qabul qilingan» = birinchi so'rovimiz yetib borgan, faqat javobi yo'qolgan
+        if (r.changed == false && !(retried && r.status == OrderStatus.ACCEPTED.api)) throw AppError.AlreadyHandled()
         return r.toDomain()
     }
 
     /** Rad etish (faqat qabul qilinmagan buyurtma): holat "cancelled" — mijoz va botlar o'sha mavjud yo'l bilan xabardor bo'ladi. */
     suspend fun reject(id: String): Order {
-        val r = apiCall { api.setStatus(id, StatusRequest(OrderStatus.CANCELLED.api)) }
-        if (r.changed == false) throw AppError.AlreadyHandled()
+        var retried = false
+        val r = weakNet({ retried = true }) { apiCall { api.setStatus(id, StatusRequest(OrderStatus.CANCELLED.api)) } }
+        if (r.changed == false && !(retried && r.status == OrderStatus.CANCELLED.api)) throw AppError.AlreadyHandled()
         return r.toDomain()
     }
 
@@ -57,7 +60,7 @@ class OrderRepository @Inject constructor(private val api: LokmaApi) {
      */
     suspend fun advance(order: Order, target: OrderStatus): Order =
         if (target == OrderStatus.DELIVERED && order.fulfillment == Fulfillment.DELIVERY) confirmDelivered(order.id)
-        else apiCall { api.setStatus(order.id, StatusRequest(target.api)) }.toDomain()
+        else weakNet { apiCall { api.setStatus(order.id, StatusRequest(target.api)) } }.toDomain()
 
     suspend fun confirmDelivered(id: String): Order = apiCall { api.confirmDelivered(id) }.toDomain()
 

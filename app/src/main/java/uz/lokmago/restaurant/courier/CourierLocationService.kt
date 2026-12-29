@@ -72,7 +72,8 @@ class CourierLocationService : Service() {
             if (!goForeground()) { stopSelf(); return START_NOT_STICKY }
         }
         if (withLocation && !listening) listen()
-        if (job == null) job = scope.launch { loop() }
+        // Ikki mustaqil sikl: zaif internetda joylashuv so'rovi osilib qolsa ham yangi buyurtmalar so'ralaveradi
+        if (job == null) job = scope.launch { launch { locationLoop() }; loop() }
         return START_STICKY
     }
 
@@ -100,12 +101,13 @@ class CourierLocationService : Service() {
     private fun listen() {
         lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         for (p in listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)) {
-            try { if (lm?.isProviderEnabled(p) == true) { lm?.requestLocationUpdates(p, 2_000L, 0f, listener, Looper.getMainLooper()); listening = true } }
+            // O'chiq provayderga ham obuna bo'lamiz: GPS smena boshlangandan KEYIN yoqilsa ham nuqtalar kela boshlaydi (avval kelmasdi)
+            try { lm?.requestLocationUpdates(p, 2_000L, 0f, listener, Looper.getMainLooper()); listening = true }
             catch (_: Exception) { /* ruxsat yo'q / provayder o'chiq — smena baribir davom etadi */ }
         }
     }
 
-    private suspend fun loop() {
+    private suspend fun locationLoop() {
         while (scope.isActive) {
             val loc = last
             if (loc != null && System.currentTimeMillis() - loc.time < 30_000) {
@@ -116,6 +118,12 @@ class CourierLocationService : Service() {
                 catch (e: AppError.Message) { if (e.message?.contains("Ishni boshladim") == true) { finish(); return } }
                 catch (_: AppError) { CourierLiveState.connected.value = false }
             }
+            delay(5_000)
+        }
+    }
+
+    private suspend fun loop() {
+        while (scope.isActive) {
             runCatching { keeper.refreshIfStale() }                          // kirish eskirmasin (kuniga bir marta)
             try { if (!alert.attention.isAppVisible()) pollOffers() }      // ilova ochiq bo'lsa ekran o'zi so'raydi
             catch (e: kotlinx.coroutines.CancellationException) { throw e }

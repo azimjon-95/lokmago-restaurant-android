@@ -149,6 +149,8 @@ fun OrderDetailScreen(onBack: () -> Unit, vm: OrderDetailViewModel = hiltViewMod
                         modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Lg.Orange.copy(alpha = 0.12f)).padding(12.dp)) }
 
                     o.deliveryWhoHint()?.let { hint -> DeliveryWhoBanner(o, hint = hint) }
+                    GiftBanner(o)
+                    o.customerNote?.let { CustomerNote(it) }
                     o.cashFromCourier?.let { cash ->
                         SectionCard(bg = Lg.Green.copy(alpha = 0.08f)) {
                             CashFromCourierLine(cash, o.status)
@@ -193,7 +195,7 @@ fun OrderDetailScreen(onBack: () -> Unit, vm: OrderDetailViewModel = hiltViewMod
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                 val img = it.imageUrl ?: dishes.firstOrNull { d -> d.id == it.dishId }?.imageUrl
                                 DishThumb(img, 56.dp, onClick = img?.let { u -> { lightbox = u } })
-                                Column(Modifier.weight(1f)) { Text(it.name, color = Lg.Text, fontWeight = FontWeight.SemiBold); Text("× ${it.quantity}", color = Lg.TextSecondary, fontSize = 12.sp) }
+                                Column(Modifier.weight(1f)) { Text(it.name, color = Lg.Text, fontWeight = FontWeight.SemiBold); Text("× ${it.quantity}", color = Lg.TextSecondary, fontSize = 12.sp); it.note?.let { n -> Text(n, color = Lg.Orange, fontSize = 13.sp) } }
                                 Text(it.lineTotal.som(), color = Lg.Text, fontSize = 14.sp)
                             }
                         }

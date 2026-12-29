@@ -149,4 +149,14 @@ class ApiJsonTest {
         val old = ApiJson.decodeFromString<COfferDto>("""{"id":"a2"}""")
         assertNull(old.dropLat); assertEquals("", old.dropAddress)
     }
+
+    @Test fun `LokmaGo gifts, free delivery and customer notes reach the order`() {
+        val o = ApiJson.decodeFromString<OrderDto>("""{"_id":"a1","status":"pending","customerNote":" achchiqsiz ","items":[{"name":"Osh","quantity":2,"note":"kam yog'"}],
+            "bonusItems":[{"ruleId":"r","itemName":"1 l Coca-Cola","quantity":1,"reimburse":12000}],"freeDelivery":{"amount":15000}}""").toDomain()
+        assertEquals("1× 1 l Coca-Cola", o.giftText); assertEquals(12000L, o.gifts[0].reimburse); assertTrue(o.freeDelivery)
+        assertEquals("achchiqsiz", o.customerNote); assertEquals("kam yog'", o.items[0].note)
+        assertEquals(1, o.items.size)                                 // sovg'a taomlar soniga va summaga qo'shilmaydi
+        val old = ApiJson.decodeFromString<OrderDto>("""{"_id":"a2"}""").toDomain()
+        assertNull(old.giftText); assertFalse(old.freeDelivery); assertNull(old.customerNote)
+    }
 }

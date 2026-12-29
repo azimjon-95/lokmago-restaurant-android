@@ -94,7 +94,7 @@ class MainActivity : ComponentActivity() {
         val fromAlert = i?.getBooleanExtra(EXTRA_FROM_ALERT, false) == true
         val target = i?.getStringExtra(EXTRA_TARGET)?.takeIf { it in setOf(TARGET_RESERVATIONS, TARGET_STOP, TARGET_HOME) }
         if (id == null && !fromAlert && target == null) return
-        if (fromAlert) { setShowWhenLocked(true); setTurnScreenOn(true) }   // wake the phone for a new-order alert
+        if (fromAlert || target == TARGET_RESERVATIONS) { setShowWhenLocked(true); setTurnScreenOn(true) }   // wake the phone for a new-order alert
         openRequest.value = OpenRequest(id, fromAlert, target = target)
     }
 

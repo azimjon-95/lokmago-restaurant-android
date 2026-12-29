@@ -94,7 +94,7 @@ class Notifier @Inject constructor(
         android.graphics.BitmapFactory.decodeResource(ctx.resources, R.drawable.logo_lgo, android.graphics.BitmapFactory.Options().apply { inSampleSize = 2 })
     }.getOrNull().also { logoBitmap = it }
 
-    fun newOrderText(o: Order) = "#${o.number} — ${o.total.som()}\n${o.itemsCount} ta taom • ${o.payment.label}" + (o.deliveryWhoTitle()?.let { "\n$it" } ?: "")
+    fun newOrderText(o: Order) = "#${o.number} — ${o.total.som()}\n${o.itemsCount} ta taom • ${o.payment.label}" + (o.giftText?.let { "\n🎁 Sovg'a: $it" } ?: "") + (o.deliveryWhoTitle()?.let { "\n$it" } ?: "")
 
     /** Delivery-completion reminder: normal (non-alarm) notification, tap opens the order,
      *  two direct actions mirror the Telegram reminder buttons in the TZ. */
@@ -132,7 +132,14 @@ class Notifier @Inject constructor(
     }
 
     fun cancel(orderId: String) = nm.cancel(idFor(orderId))
-    fun cancelAllOrders() = nm.activeNotifications.filter { it.id != SERVICE_ID }.forEach { nm.cancel(it.id) }
+    /**
+     * Navbat bo'sh: faqat YANGI BUYURTMA bildirishnomalari o'chadi. Avval hammasi o'chardi — har sinxronlashda stol broni signali,
+     * ertalabki eslatma va «Buyurtma yetkazildimi?» ham yo'qolib qolardi.
+     */
+    fun cancelAllOrders() = nm.activeNotifications
+        .filter { it.notification.channelId == CH_ORDERS && it.notification.category == NotificationCompat.CATEGORY_ALARM }.forEach { nm.cancel(it.id) }
+    /** Chiqish (logout): hammasi. */
+    fun cancelEverything() = nm.activeNotifications.filter { it.id != SERVICE_ID }.forEach { nm.cancel(it.id) }
 
     /** Foreground-service notification: shows queue head + how many are waiting. */
     fun serviceNotification(head: Order?, waiting: Int, silenced: Boolean): Notification {

@@ -21,6 +21,7 @@ import uz.lokmago.restaurant.di.AppScope
 import uz.lokmago.restaurant.domain.Order
 import uz.lokmago.restaurant.domain.OrderQueue
 import uz.lokmago.restaurant.domain.OrderStatus
+import uz.lokmago.restaurant.domain.WeakNetwork
 import uz.lokmago.restaurant.push.DeviceRegistrar
 
 sealed interface ActionResult {
@@ -47,6 +48,7 @@ class OrderCoordinator @Inject constructor(
     private val devices: DeviceRegistrar,
     private val net: NetworkMonitor,
     private val auth: uz.lokmago.restaurant.data.repo.AuthRepository,
+    private val reservations: uz.lokmago.restaurant.alert.ReservationAlerts,
     @AppScope private val scope: CoroutineScope,
 ) {
     private val _arrivals = MutableSharedFlow<Order>(extraBufferCapacity = 16)
@@ -64,6 +66,7 @@ class OrderCoordinator @Inject constructor(
     private val acceptLock = Mutex()
     private val inflight = ConcurrentHashMap.newKeySet<String>()
     private var started = false
+    private var heartbeat: kotlinx.coroutines.Job? = null
 
     init {
         // When an order leaves the queue for ANY reason (accepted here/elsewhere, cancelled, sync) drop its notification.
@@ -85,6 +88,7 @@ class OrderCoordinator @Inject constructor(
         scope.launch {
             socket.events.collect { e ->
                 when (e) {
+                    SocketEvent.ReservationsTouched -> scope.launch { reservations.sync() }
                     is SocketEvent.MenuChanged -> Unit                                   // MenuStore handles it
                     SocketEvent.Connected -> { scope.launch { syncWithRetry() }; devices.ensureRegistered(); scope.launch { devices.syncPolicy() } }   // reconnect ⇒ re-sync, nothing is lost
                     is SocketEvent.OrderNew -> ingest(e.order)
@@ -99,6 +103,20 @@ class OrderCoordinator @Inject constructor(
         // Internet back / Wi-Fi <-> mobile: reconnect at once and re-read pending orders (an order may have arrived while offline)
         scope.launch { net.available.collect { if (session.token != null) { socket.reconnectNow(); scope.launch { syncWithRetry() }; devices.ensureRegistered() } } }
         scope.launch { syncWithRetry() }
+        /*
+         * ZAIF INTERNET ZAXIRASI: soket «ulangan» ko'rinib jim bo'lishi yoki push yo'qolishi mumkin. Jarayon tirik ekan (Fon ulanishi yoki ilova
+         * ochiq) kutilayotgan buyurtma va bronlar muntazam qayta o'qiladi; ulanish yo'q paytda — har ~12 soniyada, signal chiqishi bilan topiladi.
+         */
+        heartbeat?.cancel()
+        heartbeat = scope.launch {
+            var failures = 0
+            while (true) {
+                delay(WeakNetwork.heartbeatMs(socket.connected.value, failures))
+                if (session.token == null) return@launch
+                failures = if (syncPending()) 0 else failures + 1
+                if (failures == 0) reservations.sync()
+            }
+        }
     }
 
     /** Watchdog / FCM wake-up: make sure the socket is up and nothing pending was missed. Safe to call any time. */
@@ -108,13 +126,15 @@ class OrderCoordinator @Inject constructor(
         if (!socket.connected.value) socket.reconnectNow()
         auth.refreshIfStale()           // fonda ishlayotgan telefon ham chiqib ketmasin; akkaunt o'chirilgan bo'lsa — kirish o'zi tugaydi
         syncPending()
+        reservations.sync()
         devices.ensureRegistered()
     }
 
     @Synchronized
     fun stop() {
         started = false
-        socket.disconnect(); queue.clear(); alert.reset(); notifier.cancelAllOrders()
+        heartbeat?.cancel(); heartbeat = null
+        socket.disconnect(); queue.clear(); alert.reset(); reservations.reset(); notifier.cancelEverything()
     }
 
     suspend fun logout() {
@@ -150,11 +170,14 @@ class OrderCoordinator @Inject constructor(
         scope.launch {
             try {
                 var order: Order? = null
-                repeat(4) { attempt ->
-                    if (order == null) {
-                        order = runCatching { repo.order(orderId) }.getOrNull()
-                        if (order == null) delay(1_500L * (attempt + 1))
-                    }
+                // Zaif internetda tafsilot darhol yuklanmasligi mumkin: signal shu vaqt davomida CHALAVERADI (avval ~15 s dan keyin jim bo'lib qolardi)
+                for (wait in WeakNetwork.PUSH_LOAD_RETRY_MS) {
+                    if (wait > 0) delay(wait)
+                    if (session.token == null || queue.contains(orderId)) break
+                    try { order = repo.order(orderId); break }
+                    catch (e: AppError.NotFound) { notifier.cancel(orderId); break }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) { /* internet/server — yana urinamiz */ }
                 }
                 order?.let {
                     if (it.status == OrderStatus.NEW) { queue.offer(it); _arrivals.tryEmit(it) }
