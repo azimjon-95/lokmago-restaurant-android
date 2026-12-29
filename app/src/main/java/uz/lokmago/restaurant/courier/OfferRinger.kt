@@ -19,10 +19,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import uz.lokmago.restaurant.R
 import uz.lokmago.restaurant.alert.AlertAttention
 import uz.lokmago.restaurant.alert.AlertController
+
+/** [muteUntil] — elapsedRealtime (ms), 0 = jim emas. */
+data class RingUi(val ringing: Boolean = false, val muteUntil: Long = 0)
 
 /**
  * YANGI BUYURTMA SIGNALI (kuryer). Alohida xizmat EMAS: smena xizmati ([CourierLocationService]) jarayonni tirik ushlaydi, bu esa shu jarayonda
@@ -49,6 +55,17 @@ class OfferRinger @Inject constructor(
     private var ringStart = 0L
     private var ringing = false
     private val seen = mutableSetOf<String>()
+    private var boost = false
+    private val _ui = MutableStateFlow(RingUi())
+    /** Oyna uchun: hozir jiringlayaptimi va qachongacha vaqtincha jim. */
+    val ui: StateFlow<RingUi> = _ui.asStateFlow()
+
+    /** «Ovozni 10 soniyaga o'chirish»: faqat OVOZ (tebranish qoladi). Tugagach ovoz to'liq kuchayadi — kuryer oynaga qarab tursa ham. */
+    fun mute() { scope.launch {
+        if (!ringing || _ui.value.muteUntil > SystemClock.elapsedRealtime()) return@launch
+        boost = true; ringStart += RingLevel.MUTE_MS                       // jim turgan vaqt 3 daqiqalik chegaraga kirmaydi
+        _ui.value = RingUi(true, SystemClock.elapsedRealtime() + RingLevel.MUTE_MS)
+    } }
 
     /** Navbat o'zgardi (istalgan oqimdan). */
     fun update(list: List<COfferDto>) { scope.launch { render(list) } }
@@ -58,7 +75,7 @@ class OfferRinger @Inject constructor(
         val fresh = list.any { it.id !in seen }
         seen += list.map { it.id }
         runCatching { ctx.getSystemService(NotificationManager::class.java).notify(CourierNotifier.RING_ID, notifier.ringNotification(list.first(), list.size)) }
-        if (fresh) { ringStart = SystemClock.elapsedRealtime(); ringing = true; openModal() }
+        if (fresh) { ringStart = SystemClock.elapsedRealtime(); ringing = true; boost = false; _ui.value = RingUi(true); openModal() }
         if (!ringing) return                                    // 3 daqiqa jiringladi — yangi taklif kelguncha jim
         startSound(); startVibration(); wake()
         if (gainJob == null) gainJob = scope.launch {
@@ -66,10 +83,14 @@ class OfferRinger @Inject constructor(
             while (true) {
                 delay(100)
                 val now = SystemClock.elapsedRealtime()
-                val level = alert.attention.target()
+                val level = when {
+                    now < _ui.value.muteUntil -> AlertAttention.Target(0f, 300L)
+                    boost -> AlertAttention.Target(AlertAttention.FULL, RingLevel.AFTER_MUTE_RAMP_MS)
+                    else -> alert.attention.target()
+                }
                 gain = AlertAttention.step(gain, level.level * RingLevel.escalation(now - ringStart), now - last, level.rampMs); last = now
                 player?.runCatching { setVolume(gain, gain) }
-                if (ringing && RingLevel.ringExpired(now - ringStart)) { ringing = false; stopSound(); stopVibration() }
+                if (ringing && RingLevel.ringExpired(now - ringStart)) { ringing = false; _ui.value = RingUi(); stopSound(); stopVibration() }
             }
         }
     }
@@ -124,7 +145,7 @@ class OfferRinger @Inject constructor(
     private fun stopVibration() { vibrator?.cancel(); vibrator = null }
 
     private fun stopAll() {
-        ringing = false; gainJob?.cancel(); gainJob = null; seen.clear()
+        ringing = false; boost = false; _ui.value = RingUi(); gainJob?.cancel(); gainJob = null; seen.clear()
         stopSound(); stopVibration()
         runCatching { if (wakeLock?.isHeld == true) wakeLock?.release() }; wakeLock = null
         runCatching { ctx.getSystemService(NotificationManager::class.java).cancel(CourierNotifier.RING_ID) }

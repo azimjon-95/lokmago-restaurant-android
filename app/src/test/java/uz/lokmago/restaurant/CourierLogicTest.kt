@@ -4,6 +4,8 @@ import org.junit.Assert.*
 import org.junit.Test
 import uz.lokmago.restaurant.courier.CActiveDto
 import uz.lokmago.restaurant.courier.CLoc
+import uz.lokmago.restaurant.courier.COfferDto
+import uz.lokmago.restaurant.courier.OfferQueueLogic
 import uz.lokmago.restaurant.ui.courier.*
 
 /** Kuryer ekrani mantig'i: bosqich banneri, telefon/Telegram, xarita proyeksiyasi va plitkalar. */
@@ -119,5 +121,15 @@ class CourierLogicTest {
         assertEquals("Pop, Navbahor 5", dropTitle(" Pop, Navbahor 5 ", "Pop tumani"))
         assertEquals("Pop tumani", dropTitle("", "Pop tumani"))
         assertEquals("—", dropTitle("  ", "—"))
+    }
+
+    @Test fun `a pushed offer is a stub until the server fills it, and a stale answer does not close it`() {
+        val stub = OfferQueueLogic.withStub(emptyList(), "a", "Yangi yetkazish", "TOTLI", emptySet(), 1_000)
+        assertTrue(stub[0].isStub)
+        assertEquals(stub, OfferQueueLogic.merge(emptyList(), emptySet(), stub, 3_000))                       // javob push'dan oldin so'ralgan
+        assertTrue(OfferQueueLogic.merge(emptyList(), emptySet(), stub, 20_000).isEmpty())                    // boshqa kuryer oldi
+        val full = COfferDto(id = "a", dropAddress = "Pop, Navbahor 5", dropLat = 40.88, dropLng = 71.12)
+        assertEquals(listOf(full), OfferQueueLogic.merge(listOf(full), emptySet(), stub, 2_000))              // to'liq ma'lumot stub o'rniga
+        assertFalse(full.isStub); assertTrue(OfferQueueLogic.merge(emptyList(), setOf("a"), stub, 2_000).isEmpty())
     }
 }

@@ -6,5 +6,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 object CourierLiveState {
     val accuracyM = MutableStateFlow<Int?>(null)
     val connected = MutableStateFlow<Boolean?>(null)
-    fun reset() { accuracyM.value = null; connected.value = null }
+    /** Kuryerning oxirgi nuqtasi (taklif xaritasi uchun). */
+    val loc = MutableStateFlow<CLoc?>(null)
+    fun reset() { accuracyM.value = null; connected.value = null; loc.value = null }
 }

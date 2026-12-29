@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import uz.lokmago.restaurant.courier.*
 import uz.lokmago.restaurant.data.local.CourierSession
@@ -49,6 +50,7 @@ class CourierViewModel @Inject constructor(
     @ApplicationContext private val ctx: Context,
     private val api: CourierApi, private val session: SessionStore, private val registrar: CourierDeviceRegistrar,
     private val alerts: CourierOfferAlerts, private val keeper: CourierSessionKeeper, private val json: kotlinx.serialization.json.Json,
+    private val ringer: OfferRinger, private val loader: CourierOfferLoader,
 ) : ViewModel() {
     // Smena holati server javobi kelguncha telefondagi oxirgi holatdan: avval ochilishda «Oflayn» ko'rinib, kuryer chalg'ib qolardi
     val ui = MutableStateFlow(CourierUi(onShift = session.courierShiftOn))
@@ -65,11 +67,24 @@ class CourierViewModel @Inject constructor(
     val endReason = session.endReason
     /** Push orqali kelgan takliflar (server ro'yxati kelguncha ham oyna darhol chiqsin). */
     val queue = alerts.offers
+    val ring = ringer.ui
+    fun muteRing() = ringer.mute()
     val permFlowDone: Boolean get() = session.courierPermFlowDone
     fun markPermFlowDone() { session.courierPermFlowDone = true }
     private var poll: Job? = null
 
-    init { restoreCache(); startPolling(); loadMe(); sendCrash() }
+    init { restoreCache(); startPolling(); loadMe(); sendCrash(); fillStubs() }
+
+    /** Push keldi, ma'lumot hali yo'q: 5 soniyalik navbatni kutmay darhol yuklaymiz (oynada manzil va xarita). */
+    private fun fillStubs() = viewModelScope.launch(guard) {
+        alerts.offers.collectLatest { list ->
+            var left = 20
+            while (left-- > 0 && list.any { it.isStub }) {
+                try { loader.refresh() } catch (_: AppError) { /* internet zaif — qayta */ }
+                delay(1_500)
+            }
+        }
+    }
 
     /** Ilova (qayta) ochilganda internet bo'lmasa ham hozirgi buyurtmalar ko'rinadi; birinchi muvaffaqiyatli so'rovdan keyin jonli ma'lumot almashtiradi. */
     private fun restoreCache() {

@@ -14,7 +14,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -30,12 +32,14 @@ import uz.lokmago.restaurant.ui.theme.LokmaGoTheme
 /**
  * TELEFON QO'NG'IROG'IGA O'XSHASH OYNA: telefon bloklangan bo'lsa ham, boshqa ilova ochiq bo'lsa ham ekran yonib chiqadi.
  * Bir vaqtda bir nechta buyurtma kelsa — navbat bilan (birinchisi, «yana N ta kutmoqda»). «Qabul qilish» — darhol olinadi va kuryer ekrani ochiladi;
- * xato bo'lsa (boshqa kuryer oldi va h.k.) — oynaning o'zida yoziladi va keyingisiga o'tiladi. Mijoz ma'lumoti bu oynada YO'Q.
+ * xato bo'lsa (boshqa kuryer oldi va h.k.) — oynaning o'zida yoziladi va keyingisiga o'tiladi. Mijoz manzili va koordinatasi ko'rinadi; ism va telefon — YO'Q.
  */
 @AndroidEntryPoint
 class CourierOfferActivity : ComponentActivity() {
     @Inject lateinit var alerts: CourierOfferAlerts
     @Inject lateinit var api: CourierApi
+    @Inject lateinit var loader: CourierOfferLoader
+    @Inject lateinit var ringer: OfferRinger
     @Inject lateinit var session: SessionStore
     @Inject lateinit var alert: AlertController
 
@@ -45,17 +49,31 @@ class CourierOfferActivity : ComponentActivity() {
         showing = true
         if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(true) }
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        // Oyna ochiq turganda ma'lumotni O'ZI so'raydi: manzil va xarita push'dan keyin darhol to'ladi, boshqa kuryer olsa oyna yopiladi
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                while (true) {
+                    try { loader.refresh() }
+                    catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: AppError.Unauthorized) { alerts.clear() }
+                    catch (_: Exception) { /* internet zaif — pastda tezroq qayta urinamiz */ }
+                    kotlinx.coroutines.delay(if (alerts.offers.value.any { it.isStub }) 1_500L else 5_000L)
+                }
+            }
+        }
         setContent {
             LokmaGoTheme {
                 val offers by alerts.offers.collectAsState()
                 var busy by remember { mutableStateOf(false) }
                 var error by remember { mutableStateOf<String?>(null) }
+                val ring by ringer.ui.collectAsState()
+                val me by CourierLiveState.loc.collectAsState()
                 val head = offers.firstOrNull()
                 LaunchedEffect(head == null) { if (head == null) finish() }          // boshqa kuryer oldi / hammasi hal bo'ldi
                 LaunchedEffect(head?.id) { error = null }
                 if (head != null) {
                     CompositionLocalProvider(LocalShowEarnings provides !session.courierHideEarnings, LocalShowCollect provides !session.courierHideCollect) {
-                        OfferPanel(head, busy, waiting = offers.size - 1, error = error,
+                        OfferPanel(head, busy, waiting = offers.size - 1, error = error, me = me, ring = ring, onMute = { ringer.mute() },
                             onAccept = {
                                 if (!busy) { busy = true; error = null; lifecycleScope.launch { error = accept(head.id); busy = false } }
                             },

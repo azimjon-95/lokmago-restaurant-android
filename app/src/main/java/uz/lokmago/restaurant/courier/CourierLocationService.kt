@@ -48,6 +48,7 @@ class CourierLocationService : Service() {
     @Inject lateinit var session: SessionStore
     @Inject lateinit var notifier: CourierNotifier
     @Inject lateinit var alerts: CourierOfferAlerts
+    @Inject lateinit var loader: CourierOfferLoader
     @Inject lateinit var alert: AlertController
     @Inject lateinit var keeper: CourierSessionKeeper
 
@@ -59,7 +60,7 @@ class CourierLocationService : Service() {
     @Volatile private var last: Location? = null
     // NOT a lambda: on Android 8–10 LocationListener has 3 more ABSTRACT methods (default only since API 30) → a SAM lambda crashes with AbstractMethodError
     private val listener = object : LocationListener {
-        override fun onLocationChanged(loc: Location) { if (better(loc, last)) last = loc }
+        override fun onLocationChanged(loc: Location) { if (better(loc, last)) { last = loc; CourierLiveState.loc.value = CLoc(loc.latitude, loc.longitude) } }
         override fun onProviderEnabled(provider: String) {}
         override fun onProviderDisabled(provider: String) {}
         @Deprecated("API < 29") override fun onStatusChanged(provider: String?, status: Int, extras: android.os.Bundle?) {}
@@ -125,7 +126,7 @@ class CourierLocationService : Service() {
     private suspend fun loop() {
         while (scope.isActive) {
             runCatching { keeper.refreshIfStale() }                          // kirish eskirmasin (kuniga bir marta)
-            try { if (!alert.attention.isAppVisible()) pollOffers() }      // ilova ochiq bo'lsa ekran o'zi so'raydi
+            try { if (!alert.attention.isAppVisible()) pollOffers() }      // ilova / qo'ng'iroq oynasi ochiq bo'lsa ekranning o'zi so'raydi
             catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) { uz.lokmago.restaurant.CrashLog.note(e, "pollOffers") }   // bitta xato smenani to'xtatmasin
             delay(5_000)
@@ -137,9 +138,7 @@ class CourierLocationService : Service() {
         try {
             val shift = courierCall { api.shift() }
             if (!shift.onShift) { finish(); return }
-            val board = runCatching { courierCall { api.activeAll() } }.getOrNull()
-            val room = board == null || board.orders.size < board.maxActive
-            alerts.sync(if (room) courierCall { api.offers() } else emptyList())
+            loader.refresh()
         } catch (e: AppError.Unauthorized) { finish() }
         catch (_: AppError) { /* offline: keyingi urinishda */ }
     }

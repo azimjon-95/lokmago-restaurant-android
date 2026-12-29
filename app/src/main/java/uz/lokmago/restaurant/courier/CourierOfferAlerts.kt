@@ -1,5 +1,6 @@
 package uz.lokmago.restaurant.courier
 
+import android.os.SystemClock
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -23,14 +24,14 @@ class CourierOfferAlerts @Inject constructor(private val session: SessionStore, 
     /** Push keldi (ma'lumot hali yuklanmagan): vaqtincha qator — serverdan to'liq ma'lumot kelgach almashadi. */
     fun onPush(id: String, title: String, body: String) {
         if (session.courierToken == null) return
-        synchronized(lock) { set(OfferQueueLogic.withStub(_offers.value, id, title, body, dismissed)) }
+        synchronized(lock) { set(OfferQueueLogic.withStub(_offers.value, id, title, body, dismissed, SystemClock.elapsedRealtime())) }
     }
 
     /** Server ro'yxati — haqiqat manbai (har ~5 s). */
     fun sync(server: List<COfferDto>) {
         synchronized(lock) {
             dismissed.retainAll(OfferQueueLogic.pruneDismissed(dismissed, server))
-            val next = OfferQueueLogic.merge(server, dismissed)
+            val next = OfferQueueLogic.merge(server, dismissed, _offers.value, SystemClock.elapsedRealtime())
             if (next != _offers.value) set(next)
         }
     }

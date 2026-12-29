@@ -21,7 +21,11 @@ import uz.lokmago.restaurant.data.remote.dto.OkDto
     val payRestaurantSom: Som = 0,
     // Yetkazish manzili va koordinatasi — qabul qilishdan OLDIN ham (server 2026-12-29); ism/telefon yo'q. Eski server yubormaydi — bo'sh
     val dropAddress: String = "", val dropLat: Double? = null, val dropLng: Double? = null,
-)
+    /** Faqat telefonda: push keldi, to'liq ma'lumot hali yuklanmagan (qachon kelgani, ms). 0 — server ma'lumoti. */
+    @kotlinx.serialization.Transient val stubAt: Long = 0,
+) {
+    val isStub: Boolean get() = stubAt > 0
+}
 @Serializable data class CItem(val name: String = "", val quantity: Num = 0)
 @Serializable data class CActiveDto(
     val id: String, val orderId: String = "", val orderCode: String = "",

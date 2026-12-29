@@ -23,4 +23,10 @@ class RingLevelTest {
     @Test fun `stops ringing after three minutes`() {
         assertFalse(RingLevel.ringExpired(179_999)); assertTrue(RingLevel.ringExpired(180_000))
     }
+
+    @Test fun muteCountsDownFromTenToOne() {
+        val until = 1_000L + RingLevel.MUTE_MS
+        assertEquals(10, RingLevel.muteSecondsLeft(until, 1_000L)); assertEquals(9, RingLevel.muteSecondsLeft(until, 2_000L))
+        assertEquals(1, RingLevel.muteSecondsLeft(until, until - 1)); assertEquals(0, RingLevel.muteSecondsLeft(until, until)); assertEquals(0, RingLevel.muteSecondsLeft(0, 5_000L))
+    }
 }

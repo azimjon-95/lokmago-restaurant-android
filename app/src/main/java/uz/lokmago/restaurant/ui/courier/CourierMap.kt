@@ -37,15 +37,16 @@ import uz.lokmago.restaurant.courier.CLoc
  * HAQIQIY XARITA (qo'shimcha kutubxonasiz): OpenStreetMap plitkalari Coil bilan yuklanadi, ustiga yo'l chizig'i va nuqtalar
  * Canvas bilan chiziladi. Ko'rinish nuqtalarga avtomatik moslanadi (siz · to'xtash joyi · yo'l).
  *
- * [toRestaurant] — hozirgi to'xtash joyi restoranmi (aks holda mijoz). Mijoz nuqtasi faqat taom olingach keladi (server oldin bermaydi).
+ * [toRestaurant] — hozirgi to'xtash joyi restoranmi (aks holda mijoz). 
+ * [showAll] — uchala nuqta (siz, restoran, mijoz) bir ko'rinishda: taklifda va taom olinmaguncha.
  * Plitkalar ketma-ket yuklanmasa ham ilova buzilmaydi: kul rang fon va yo'l chizig'i baribir ko'rinadi.
  */
 @Composable
-fun CourierMap(me: CLoc?, rest: CLoc?, cust: CLoc?, line: List<CLoc>, toRestaurant: Boolean, modifier: Modifier = Modifier, height: Dp = 170.dp) {
+fun CourierMap(me: CLoc?, rest: CLoc?, cust: CLoc?, line: List<CLoc>, toRestaurant: Boolean, modifier: Modifier = Modifier, height: Dp = 170.dp, showAll: Boolean = false) {
     val ctx = LocalContext.current
     val target = if (toRestaurant) rest else cust
     BoxWithConstraints(modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(16.dp)).background(Color(0xFFE9ECEF))) {
-        val view = fitView(listOfNotNull(me, target) + line, maxWidth.value.toDouble(), maxHeight.value.toDouble())
+        val view = fitView((if (showAll) listOfNotNull(me, rest, cust) else listOfNotNull(me, target)) + line, maxWidth.value.toDouble(), maxHeight.value.toDouble())
         if (view == null) {
             Text("Xarita: joylashuv aniqlanmoqda…", color = Cr.Muted, fontSize = 12.sp, modifier = Modifier.align(Alignment.Center))
         } else {
@@ -71,6 +72,9 @@ fun CourierMap(me: CLoc?, rest: CLoc?, cust: CLoc?, line: List<CLoc>, toRestaura
                     // marshrut hali kelmagan: to'g'ri chiziq (uzilgan)
                     drawLine(Cr.Orange, pt(me), pt(target), strokeWidth = 4.dp.toPx(), cap = StrokeCap.Round)
                 }
+                // Oldindan rejalash: restoran → mijoz (to'g'ri, uzuq chiziq — aniq ko'cha yo'li emas)
+                if (showAll && rest != null && cust != null) drawLine(Cr.Red.copy(alpha = 0.7f), pt(rest), pt(cust), strokeWidth = 3.dp.toPx(), cap = StrokeCap.Round,
+                    pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 8.dp.toPx())))
                 fun dot(p: CLoc?, c: Color, r: Float) { if (p == null) return; val o = pt(p); drawCircle(Color.White, r + 3.dp.toPx(), o); drawCircle(c, r, o) }
                 dot(rest, Cr.Green, 9.dp.toPx())
                 dot(cust, Cr.Red, 9.dp.toPx())

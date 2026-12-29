@@ -57,6 +57,8 @@ fun CourierRoot(vm: CourierViewModel = hiltViewModel()) {
     var tab by rememberSaveable { mutableStateOf(0) }
     val ui by vm.ui.collectAsStateWithLifecycle()
     val skipped: SnapshotStateList<String> = remember { mutableStateListOf() }        // «Rad etish» — faqat shu telefonda ko'rsatmaslik (boshqa kuryerlarga ta'sir qilmaydi)
+    val ring by vm.ring.collectAsStateWithLifecycle()
+    val liveLoc by CourierLiveState.loc.collectAsStateWithLifecycle()
     val pushed by vm.queue.collectAsStateWithLifecycle()                                   // takliflar navbati (push darhol + server har 5 s)
     LaunchedEffect(tab) { if (tab == 1) vm.loadHistory(); if (tab == 2) { vm.loadStats(); vm.loadHistory() } }
     LaunchedEffect(Unit) { vm.loadStats() }
@@ -82,6 +84,7 @@ fun CourierRoot(vm: CourierViewModel = hiltViewModel()) {
         val offer = queue.firstOrNull()
         if (ui.onShift && ui.hasRoom && offer != null) {
             OfferModal(offer, ui.busy, waiting = queue.size - 1, error = ui.offerError?.takeIf { it.first == offer.id }?.second,
+                me = liveLoc ?: ui.myLoc, ring = ring, onMute = vm::muteRing,
                 onAccept = { vm.accept(offer.id) { tab = 1 } }, onReject = { skipped += offer.id; vm.reject(offer.id) })
         }
     }
@@ -120,9 +123,9 @@ private fun BottomBar(selected: Int, badge: Int, onSelect: (Int) -> Unit) {
  * (avval 30 s dan keyin o'zi yopilib, ovoz esa davom etardi). Boshqa kuryer olsa — o'zi yo'qoladi. Xato bo'lsa — shu oynada yoziladi.
  */
 @Composable
-private fun OfferModal(o: COfferDto, busy: Boolean, waiting: Int, error: String?, onAccept: () -> Unit, onReject: () -> Unit) {
+private fun OfferModal(o: COfferDto, busy: Boolean, waiting: Int, error: String?, me: CLoc?, ring: RingUi, onMute: () -> Unit, onAccept: () -> Unit, onReject: () -> Unit) {
     Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = false, dismissOnClickOutside = false)) {
-        OfferPanel(o, busy, waiting = waiting, error = error, onAccept = onAccept, onReject = onReject)
+        OfferPanel(o, busy, waiting = waiting, error = error, me = me, ring = ring, onMute = onMute, onAccept = onAccept, onReject = onReject)
     }
 }
 
@@ -131,26 +134,36 @@ private fun OfferModal(o: COfferDto, busy: Boolean, waiting: Int, error: String?
  * [waiting] — navbatda yana nechta taklif bor; [error] — oxirgi «Qabul qilish» nima uchun o'tmagani (serverning o'z matni).
  */
 @Composable
-internal fun OfferPanel(o: COfferDto, busy: Boolean, waiting: Int, error: String?, onAccept: () -> Unit, onReject: () -> Unit) {
+internal fun OfferPanel(o: COfferDto, busy: Boolean, waiting: Int, error: String?, me: CLoc?, ring: RingUi, onMute: () -> Unit, onAccept: () -> Unit, onReject: () -> Unit) {
     run {
         Column(Modifier.fillMaxSize().background(Cr.Dark).statusBarsPadding().navigationBarsPadding().padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(4.dp))
             Text("Yangi buyurtma!", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
             if (waiting > 0) Text("Yana $waiting ta buyurtma kutmoqda", color = Color(0xFFFFB27A), fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-            Spacer(Modifier.height(20.dp))
-            Box(Modifier.size(96.dp).clip(CircleShape).background(Cr.Orange), contentAlignment = Alignment.Center) { LgIcon(R.drawable.ic_delivery, Color.White, 48.dp) }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(14.dp))
             Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())) {
             Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Color.White).padding(18.dp)) {
-                Text(o.restaurantName.ifBlank { "Restoran" }, color = Cr.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                Spacer(Modifier.height(12.dp))
-                PlaceBlock(Cr.Green, "Olish — restoran", o.restaurantAddress.ifBlank { o.restaurantName }, "", o.restaurantLat, o.restaurantLng, trailing = km(o.distanceM))
-                Spacer(Modifier.height(12.dp))
-                if (o.dropLat != null && o.dropLng != null) PlaceBlock(Cr.Orange, "Yetkazish — mijoz manzili", dropTitle(o.dropAddress, o.addressLabel), o.addressLabel, o.dropLat, o.dropLng, note = "Ism va telefon qabul qilib, taomni olgandan keyin ochiladi")
-                else StopRow(Cr.Orange, "Yetkazish", o.addressLabel.ifBlank { "Mijoz manzili qabul qilgandan keyin ko'rinadi" }, "")
+                if (o.isStub) {
+                    // Push keldi, to'liq ma'lumot yo'lda (odatda 1–2 soniya; zaif internetda ko'proq). Push matni restoran nomi o'rniga qo'yilmaydi
+                    Text("Manzil va xarita yuklanmoqda…", color = Cr.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(10.dp))
+                    LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cr.Orange, trackColor = Cr.OrangeSoft)
+                } else {
+                    Text(o.restaurantName.ifBlank { "Restoran" }, color = Cr.Text, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(12.dp))
+                    val rest = if (o.restaurantLat != null && o.restaurantLng != null) CLoc(o.restaurantLat, o.restaurantLng) else null
+                    val cust = if (o.dropLat != null && o.dropLng != null) CLoc(o.dropLat, o.dropLng) else null
+                    if (rest != null || cust != null) {
+                        CourierMap(me, rest, cust, emptyList(), toRestaurant = true, height = 190.dp, showAll = true)
+                        Spacer(Modifier.height(14.dp))
+                    }
+                    PlaceBlock(Cr.Green, "Olish — restoran", o.restaurantAddress.ifBlank { o.restaurantName }, "", o.restaurantLat, o.restaurantLng, trailing = km(o.distanceM))
+                    Spacer(Modifier.height(14.dp))
+                    DropBlock("Yetkazish — mijoz manzili", o.dropAddress, o.addressLabel, o.dropLat, o.dropLng, note = "Ism va telefon taomni olgandan keyin ochiladi")
+                }
                 if (o.itemsSummary.isNotBlank()) { Spacer(Modifier.height(10.dp)); Text(o.itemsSummary, color = Cr.Muted, fontSize = 13.sp) }
-                Spacer(Modifier.height(14.dp))
-                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Cr.OrangeSoft).padding(14.dp)) {
+                // Ma'lumot yuklanmaguncha pul qatori yo'q: to'langan buyurtmada ham «naqd olinadi» deb noto'g'ri yozilardi
+                if (!o.isStub) Column(Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(14.dp)).background(Cr.OrangeSoft).padding(14.dp)) {
                     // 0 so'm — admin haqni yashirgan (kunlik/oylik haq): «daromadingiz 0» yozilmaydi
                     if (LocalShowEarnings.current && (o.deliveryFee > 0 || o.freeDelivery)) {
                         Text("Sizning daromadingiz", color = Cr.Muted, fontSize = 12.sp)
@@ -164,6 +177,7 @@ internal fun OfferPanel(o: COfferDto, busy: Boolean, waiting: Int, error: String
             }
             Spacer(Modifier.height(12.dp))
             if (error != null) Text(error, color = Color(0xFFFFB4A8), fontSize = 15.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp))
+            if (ring.ringing) { MuteButton(ring.muteUntil, onMute); Spacer(Modifier.height(12.dp)) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Box(Modifier.weight(1f).heightIn(min = 56.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF2A2F37)).clickable(onClick = onReject), contentAlignment = Alignment.Center) {
                     Text("Rad etish", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
@@ -174,12 +188,25 @@ internal fun OfferPanel(o: COfferDto, busy: Boolean, waiting: Int, error: String
     }
 }
 
+/** Ovozni 10 soniyaga o'chirish: 10 dan 1 gacha sanaydi, keyin ovoz yana kuchayadi. Tebranish qoladi, taklif kutib turadi. */
 @Composable
-private fun StopRow(color: Color, title: String, address: String, trailing: String) {
-    Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.padding(top = 4.dp).size(12.dp).clip(CircleShape).background(color))
-        Column(Modifier.weight(1f)) { Text(title, color = Cr.Text, fontSize = 15.sp, fontWeight = FontWeight.Bold); Text(address, color = Cr.Muted, fontSize = 13.sp) }
-        if (trailing.isNotBlank()) Text(trailing, color = Cr.Text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+private fun MuteButton(muteUntil: Long, onMute: () -> Unit) {
+    var left by remember(muteUntil) { mutableIntStateOf(RingLevel.muteSecondsLeft(muteUntil, android.os.SystemClock.elapsedRealtime())) }
+    LaunchedEffect(muteUntil) {
+        while (left > 0) { kotlinx.coroutines.delay(100); left = RingLevel.muteSecondsLeft(muteUntil, android.os.SystemClock.elapsedRealtime()) }
+    }
+    val muted = left > 0
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(RoundedCornerShape(16.dp)).background(Color(0xFF2A2F37)).clickable(enabled = !muted, onClick = onMute).padding(horizontal = 16.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
+    ) {
+        LgIcon(if (muted) R.drawable.ic_volume_off else R.drawable.ic_volume, Color(0xFFFFB27A), 22.dp)
+        Spacer(Modifier.width(10.dp))
+        if (muted) {
+            Text("Ovoz qaytadi:", color = Color(0xFFB8BDC6), fontSize = 15.sp)
+            Spacer(Modifier.width(8.dp))
+            Text("$left", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        } else Text("Ovozni 10 soniyaga o'chirish", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -285,8 +312,7 @@ private fun OfferCard(o: COfferDto, busy: Boolean, onAccept: () -> Unit) = CrCar
     Spacer(Modifier.height(8.dp))
     if (o.restaurantLat != null && o.restaurantLng != null) PlaceBlock(Cr.Green, "Olish — restoran", o.restaurantAddress.ifBlank { o.restaurantName.ifBlank { "Restoran" } }, "", o.restaurantLat, o.restaurantLng)
     Spacer(Modifier.height(8.dp))
-    if (o.dropLat != null && o.dropLng != null) PlaceBlock(Cr.Orange, "Yetkazish — mijoz manzili", dropTitle(o.dropAddress, o.addressLabel), o.addressLabel, o.dropLat, o.dropLng)
-    else if (o.addressLabel.isNotBlank()) Text("Yetkazish: ${o.addressLabel}", color = Cr.Text, fontSize = 13.sp)
+    DropBlock("Yetkazish — mijoz manzili", o.dropAddress, o.addressLabel, o.dropLat, o.dropLng)
     if (o.itemsSummary.isNotBlank()) Text(o.itemsSummary, color = Cr.Muted, fontSize = 12.sp)
     Spacer(Modifier.height(8.dp))
     if (LocalShowEarnings.current) Text("Daromad: ${o.deliveryFee.som()}" + if (o.freeDelivery) " • mijozga tekin" else "", color = Cr.Orange, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)

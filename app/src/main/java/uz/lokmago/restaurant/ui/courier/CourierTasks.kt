@@ -29,24 +29,43 @@ import uz.lokmago.restaurant.util.som
 /*
  * KURYER VAZIFA KARTALARI (1…3 buyurtma bir vaqtda).
  *  • Har karta: bosqich (restoranga / mijozga) + «~N daq» + daromad + mini-xarita (yo'l chizig'i) + navigator + katta tugma.
- *  • Mijoz ma'lumoti (ism, telefon, aniq manzil) «Taomni oldim»gacha YOPIQ — server ham yubormaydi (customerHidden).
+ *  • Mijoz manzili va koordinatasi doim ko'rinadi; ISM va TELEFON «Taomni oldim»gacha YOPIQ — server ham yubormaydi (customerHidden).
  *  • Xarita: OSM plitkalari + yo'l chizig'i (CourierMap.kt). Burilish-burilish navigatsiya — Google Maps / Yandex Navigator'ga o'tkaziladi.
  */
 
 private fun etaText(min: Int?, atPlace: Boolean, place: String) = when { atPlace -> "$place yonida"; min == null -> "$place: …"; else -> "~$min daq" }
 fun orderKey(a: CActiveDto) = a.orderId.ifBlank { a.id }
 
+/**
+ * Boshqa ilovani ochish. Telefon QULFLI bo'lsa (taklif oynasi qulf ustida chiqadi) avval qulf ochiladi — aks holda xarita qulf
+ * ostida ochilib, kuryer «tugma ishlamadi» deb o'ylardi.
+ */
+private fun unlocked(ctx: android.content.Context, go: () -> Unit) {
+    val act = generateSequence(ctx) { (it as? android.content.ContextWrapper)?.baseContext }.filterIsInstance<android.app.Activity>().firstOrNull()
+    val km = ctx.getSystemService(android.app.KeyguardManager::class.java)
+    if (act == null || km == null || !km.isKeyguardLocked) { go(); return }
+    km.requestDismissKeyguard(act, object : android.app.KeyguardManager.KeyguardDismissCallback() { override fun onDismissSucceeded() { go() } })
+}
+
 internal fun openNav(ctx: android.content.Context, lat: Double?, lng: Double?, label: String, yandex: Boolean = false) {
     if (lat == null || lng == null) return
     val primary = if (yandex) Uri.parse("yandexnavi://build_route_on_map?lat_to=$lat&lon_to=$lng") else Uri.parse("google.navigation:q=$lat,$lng&mode=d")
     val fallback = Uri.parse("geo:$lat,$lng?q=$lat,$lng(${Uri.encode(label)})")
-    if (runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, primary).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure)
-        runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, fallback).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    unlocked(ctx) {
+        if (runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, primary).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure)
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, fallback).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
 }
-/** Nuqtani xaritada ko'rsatish (marshrutsiz): har qanday xarita ilovasi. */
+/** Nuqtani xaritada ko'rsatish (marshrutsiz). Koordinata yo'q bo'lsa — manzil matni bo'yicha qidiriladi. Xarita ilovasi bo'lmasa — brauzerda. */
 internal fun openOnMap(ctx: android.content.Context, lat: Double?, lng: Double?, label: String) {
-    if (lat == null || lng == null) return
-    runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lng?q=$lat,$lng(${Uri.encode(label)})")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    val point = lat != null && lng != null
+    if (!point && label.isBlank()) return
+    val geo = if (point) "geo:$lat,$lng?q=$lat,$lng(${Uri.encode(label)})" else "geo:0,0?q=${Uri.encode(label)}"
+    val web = "https://www.google.com/maps/search/?api=1&query=" + if (point) "$lat,$lng" else Uri.encode(label)
+    unlocked(ctx) {
+        if (runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(geo)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isFailure)
+            runCatching { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(web)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
 }
 
 /**
@@ -54,7 +73,7 @@ internal fun openOnMap(ctx: android.content.Context, lat: Double?, lng: Double?,
  * ishlatiladi — kuryer yo'lda bo'lsa ham yangi buyurtmaning ikkala nuqtasini oldindan ko'rib, rejalashtiradi.
  */
 @Composable
-internal fun PlaceBlock(color: Color, tag: String, title: String, address: String, lat: Double?, lng: Double?, trailing: String = "", note: String = "") {
+internal fun PlaceBlock(color: Color, tag: String, title: String, address: String, lat: Double?, lng: Double?, trailing: String = "", note: String = "", search: String = "") {
     val ctx = LocalContext.current
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -71,6 +90,8 @@ internal fun PlaceBlock(color: Color, tag: String, title: String, address: Strin
         if (lat != null && lng != null) Row(Modifier.padding(start = 24.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Pill("Xaritada", R.drawable.ic_map) { openOnMap(ctx, lat, lng, title) }
             Pill("Yo'l", R.drawable.ic_map) { openNav(ctx, lat, lng, title) }
+        } else if (search.isNotBlank()) Row(Modifier.padding(start = 24.dp)) {
+            Pill("Xaritada qidirish", R.drawable.ic_map) { openOnMap(ctx, null, null, search) }
         }
     }
 }
@@ -85,6 +106,12 @@ val LocalShowCollect = androidx.compose.runtime.compositionLocalOf { true }
 fun collectLine(paid: Boolean, amount: Long, show: Boolean): String =
     if (paid) "To'langan — mijozdan pul olinmaydi" else if (show && amount > 0) "Mijozdan olinadi: ${amount.som()}" else "Mijozdan naqd olinadi"
 
+
+/** Mijoz nuqtasi: aniq manzil + koordinata; faqat tuman ma'lum bo'lsa — tuman; hech narsa bo'lmasa — ochiq yoziladi. */
+@Composable
+internal fun DropBlock(tag: String, dropAddress: String, district: String, lat: Double?, lng: Double?, note: String = "") =
+    PlaceBlock(Cr.Orange, tag, dropTitle(dropAddress, district).ifBlank { if (lat != null) "Xaritadagi nuqta" else "Manzil ko'rsatilmagan" },
+        if (dropAddress.isBlank()) "" else district, lat, lng, note = note, search = dropAddress)
 
 /** Yuqori panel: nechta buyurtma, jami daromad, naqd. */
 @Composable
@@ -111,6 +138,14 @@ fun TaskCard(a: CActiveDto, route: CRouteDto?, me: CLoc?, busy: Boolean, onPicku
         // 0) BOSQICH BANNERI: taom tayyorlanmoqda → tayyor, tez olib keling → (taom olingach, kattalashadi) mijozga yo'l + manzil
         StageBanner(a, a.etaMin ?: route?.durationMin)
         Spacer(Modifier.height(12.dp))
+        // Taom hali olinmagan: mijoz manzili, koordinatasi va xarita tugmalari ENG TEPADA (yo'lni oldindan rejalash). Ism/telefon — keyin
+        if (a.customerHidden) {
+            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Cr.Surface).padding(14.dp)) {
+                DropBlock("Mijoz manzili", a.dropAddress, a.addressLabel, a.dropLat, a.dropLng,
+                    note = "Ism va telefon «Taomni oldim»dan keyin ochiladi" + (a.legToCustomerMin?.let { " • restorandan ~$it daq" } ?: ""))
+            }
+            Spacer(Modifier.height(12.dp))
+        }
         // 1) sarlavha: kod · bosqich · ETA · daromad
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -131,9 +166,11 @@ fun TaskCard(a: CActiveDto, route: CRouteDto?, me: CLoc?, busy: Boolean, onPicku
         Spacer(Modifier.height(12.dp))
         // 2) xarita: haqiqiy ko'cha xaritasi + navigator yo'l chizig'i (taom olingach kattaroq)
         val rest = if (a.restaurantLat != null && a.restaurantLng != null) CLoc(a.restaurantLat, a.restaurantLng) else null
-        val cust = if (!a.customerHidden && a.lat != null && a.lng != null) CLoc(a.lat, a.lng) else null
+        val cLat = if (a.customerHidden) a.dropLat else a.lat
+        val cLng = if (a.customerHidden) a.dropLng else a.lng
+        val cust = if (cLat != null && cLng != null) CLoc(cLat, cLng) else null
         val line = route?.points?.filter { it.size >= 2 }?.map { CLoc(it[0], it[1]) }.orEmpty()
-        CourierMap(me, rest, cust, line, toRestaurant = toRest, height = if (toRest) 170.dp else 260.dp)
+        CourierMap(me, rest, cust, line, toRestaurant = toRest, height = if (toRest) 200.dp else 260.dp, showAll = toRest)
         Spacer(Modifier.height(10.dp))
         // 3) navigator (joriy to'xtash joyiga)
         val tLat = if (toRest) a.restaurantLat else a.lat
@@ -150,11 +187,7 @@ fun TaskCard(a: CActiveDto, route: CRouteDto?, me: CLoc?, busy: Boolean, onPicku
         // 4) ikki to'xtash joyi
         Stop(Cr.Green, "Restoran", a.restaurantName, a.restaurantAddress, current = toRest, done = !toRest)
         Spacer(Modifier.height(10.dp))
-        if (a.customerHidden) {
-            // Manzil va koordinata oldindan ko'rinadi (yo'lda yangi buyurtmani rejalash uchun); ism va telefon — «Taomni oldim»dan keyin
-            PlaceBlock(Cr.Orange, "Mijoz manzili", dropTitle(a.dropAddress, a.addressLabel.ifBlank { "—" }), a.addressLabel, a.dropLat, a.dropLng,
-                note = "Ism va telefon «Taomni oldim»dan keyin ochiladi" + (a.legToCustomerMin?.let { " • restorandan mijozgacha ~$it daq" } ?: ""))
-        } else {
+        if (!a.customerHidden) {
             Stop(Cr.Orange, "Mijoz", a.customerName.ifBlank { "Mijoz" }, fullAddress(a), current = true, done = false)
             Spacer(Modifier.height(12.dp))
             // Pastki boshqaruv: qo'ng'iroq · Telegram · yo'l
