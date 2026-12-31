@@ -132,4 +132,10 @@ class CourierLogicTest {
         assertEquals(listOf(full), OfferQueueLogic.merge(listOf(full), emptySet(), stub, 2_000))              // to'liq ma'lumot stub o'rniga
         assertFalse(full.isStub); assertTrue(OfferQueueLogic.merge(emptyList(), setOf("a"), stub, 2_000).isEmpty())
     }
+
+    @Test fun `a courier in another country does not zoom the offer map out`() {
+        val rest = CLoc(41.0011, 71.6726)
+        assertEquals(CLoc(40.9975, 71.6690), nearbyMe(CLoc(40.9975, 71.6690), rest)); assertNull(nearbyMe(CLoc(37.42, -122.08), rest)); assertNull(nearbyMe(null, rest))
+        assertTrue(distKm(rest, CLoc(41.0011, 71.6726)) < 0.001); assertTrue(distKm(CLoc(41.0, 71.0), CLoc(42.0, 71.0)) in 110.0..112.0)
+    }
 }

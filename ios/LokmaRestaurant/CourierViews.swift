@@ -126,6 +126,7 @@ struct CourierLoginView: View {
     @EnvironmentObject private var courier: CourierModel
     @State private var login = UserDefaults.standard.string(forKey: "courier-login") ?? ""
     @State private var password = ""
+    @State private var showPass = false
     @State private var error: String?
     @State private var loading = false
 
@@ -136,7 +137,13 @@ struct CourierLoginView: View {
             Text("Kirish").font(.system(size: 28, weight: .heavy)).foregroundStyle(Cr.text)
             Text("Kuryer akkauntingiz login va parolini kiriting").font(.system(size: 14)).foregroundStyle(Cr.muted).multilineTextAlignment(.center).padding(.bottom, 14)
             field("Login") { TextField("", text: $login).textInputAutocapitalization(.never).autocorrectionDisabled() }
-            field("Parol") { SecureField("", text: $password) }
+            field("Parol") {
+                HStack(spacing: 8) {
+                    Group { if showPass { TextField("", text: $password).textInputAutocapitalization(.never).autocorrectionDisabled() } else { SecureField("", text: $password) } }
+                    Button { showPass.toggle() } label: { Image(systemName: showPass ? "eye.slash" : "eye").foregroundStyle(Cr.muted).frame(width: 36, height: 28).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).accessibilityLabel(showPass ? "Parolni yashirish" : "Parolni ko'rsatish")
+                }
+            }
             if let error { Text(error).font(.system(size: 13)).foregroundStyle(Cr.red) }
             CrButton(title: "Davom etish", loading: loading) { Task { loading = true; error = await courier.signIn(login: login, password: password); loading = false } }.padding(.top, 8)
             Button("Restoran boshqaruviga o'tish", action: switchSide).font(.system(size: 14, weight: .semibold)).foregroundStyle(Cr.orange).padding(16)

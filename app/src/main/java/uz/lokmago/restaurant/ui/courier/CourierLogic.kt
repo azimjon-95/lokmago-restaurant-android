@@ -65,6 +65,16 @@ fun telegramLinks(phone: String): List<String> {
 fun coordText(lat: Double?, lng: Double?): String =
     if (lat == null || lng == null || !lat.isFinite() || !lng.isFinite()) "" else String.format(java.util.Locale.US, "%.5f, %.5f", lat, lng)
 
+/** Ikki nuqta orasi, km (to'g'ri chiziq). */
+fun distKm(a: CLoc, b: CLoc): Double {
+    val r = Math.PI / 180
+    val h = Math.pow(Math.sin((b.lat - a.lat) * r / 2), 2.0) + Math.cos(a.lat * r) * Math.cos(b.lat * r) * Math.pow(Math.sin((b.lng - a.lng) * r / 2), 2.0)
+    return 2 * 6371 * Math.asin(Math.sqrt(h.coerceIn(0.0, 1.0)))
+}
+
+/** Kuryer juda uzoqda (boshqa shahar/mamlakat yoki GPS xatosi): xaritaga qo'shilmaydi — aks holda xarita kichrayib, restoran va mijoz ko'rinmay qoladi. */
+fun nearbyMe(me: CLoc?, rest: CLoc?, maxKm: Double = 60.0): CLoc? = me?.takeIf { rest == null || distKm(it, rest) <= maxKm }
+
 /** Mijoz nuqtasi: avval aniq manzil (dropAddress), bo'lmasa tuman. Taom olinmaguncha ism/telefon yo'q — faqat manzil. */
 fun dropTitle(address: String, district: String): String = address.trim().ifEmpty { district.trim() }
 

@@ -35,6 +35,7 @@ import uz.lokmago.restaurant.R
 import uz.lokmago.restaurant.data.repo.AppError
 import uz.lokmago.restaurant.data.repo.AuthRepository
 import uz.lokmago.restaurant.ui.components.LgIcon
+import uz.lokmago.restaurant.ui.components.PasswordEye
 import uz.lokmago.restaurant.ui.components.PrimaryButton
 import uz.lokmago.restaurant.ui.theme.Lg
 
@@ -91,7 +92,7 @@ fun LoginScreen(onSwitchSide: () -> Unit = {}, vm: LoginViewModel = hiltViewMode
         OutlinedTextField(pass, { pass = it; vm.clearError() }, Modifier.fillMaxWidth(), label = { Text("Parol") }, singleLine = true,
             colors = colors, shape = MaterialTheme.shapes.large,
             visualTransformation = if (showPass) VisualTransformation.None else PasswordVisualTransformation(),
-            trailingIcon = { TextButton(onClick = { showPass = !showPass }) { Text(if (showPass) "Yashirish" else "Ko'rsatish", color = Lg.Muted, fontSize = 12.sp) } },
+            trailingIcon = { PasswordEye(showPass, Lg.Muted) { showPass = !showPass } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }))
         ui.error?.let { Text(it, color = Lg.Red, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }

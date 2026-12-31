@@ -34,6 +34,12 @@ import uz.lokmago.restaurant.util.som
 fun LgIcon(@DrawableRes id: Int, tint: Color = Lg.Text, size: Dp = 22.dp, modifier: Modifier = Modifier) =
     Icon(painterResource(id), contentDescription = null, tint = tint, modifier = modifier.size(size))
 
+/** Parolni ko'rsatish / yashirish (ko'z). Restoran va kuryer kirishida bir xil; ekran o'quvchi (TalkBack) uchun nomi bor. */
+@Composable
+fun PasswordEye(shown: Boolean, tint: Color, onToggle: () -> Unit) = androidx.compose.material3.IconButton(onClick = onToggle) {
+    Icon(painterResource(if (shown) R.drawable.ic_eye_off else R.drawable.ic_eye), contentDescription = if (shown) "Parolni yashirish" else "Parolni ko'rsatish", tint = tint, modifier = Modifier.size(24.dp))
+}
+
 // ---- status colours: every value comes from design/tokens.json (identical on iOS) ----
 fun statusColor(s: OrderStatus): Color = when (s) {
     OrderStatus.NEW -> Dt.barNew

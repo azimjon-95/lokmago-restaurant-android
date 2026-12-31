@@ -154,7 +154,7 @@ internal fun OfferPanel(o: COfferDto, busy: Boolean, waiting: Int, error: String
                     val rest = if (o.restaurantLat != null && o.restaurantLng != null) CLoc(o.restaurantLat, o.restaurantLng) else null
                     val cust = if (o.dropLat != null && o.dropLng != null) CLoc(o.dropLat, o.dropLng) else null
                     if (rest != null || cust != null) {
-                        CourierMap(me, rest, cust, emptyList(), toRestaurant = true, height = 190.dp, showAll = true)
+                        CourierMap(nearbyMe(me, rest ?: cust), rest, cust, emptyList(), toRestaurant = true, height = 190.dp, showAll = true)
                         Spacer(Modifier.height(14.dp))
                     }
                     PlaceBlock(Cr.Green, "Olish — restoran", o.restaurantAddress.ifBlank { o.restaurantName }, "", o.restaurantLat, o.restaurantLng, trailing = km(o.distanceM))
@@ -505,6 +505,7 @@ fun CourierLoginScreen(lastLogin: String, onSwitchSide: () -> Unit, vm: CourierV
     LightSystemBars()
     var login by rememberSaveable { mutableStateOf(lastLogin) }
     var password by rememberSaveable { mutableStateOf(vm.savedPassword) }
+    var showPass by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(false) }
     val colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cr.Orange, unfocusedBorderColor = Cr.Line, focusedLabelColor = Cr.Orange, cursorColor = Cr.Orange, focusedContainerColor = Color.White, unfocusedContainerColor = Color.White, focusedTextColor = Cr.Text, unfocusedTextColor = Cr.Text)
@@ -518,7 +519,9 @@ fun CourierLoginScreen(lastLogin: String, onSwitchSide: () -> Unit, vm: CourierV
         Spacer(Modifier.height(26.dp))
         OutlinedTextField(login, { login = it; error = null }, Modifier.fillMaxWidth(), label = { Text("Login") }, singleLine = true, shape = RoundedCornerShape(16.dp), colors = colors)
         Spacer(Modifier.height(12.dp))
-        OutlinedTextField(password, { password = it; error = null }, Modifier.fillMaxWidth(), label = { Text("Parol") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
+        OutlinedTextField(password, { password = it; error = null }, Modifier.fillMaxWidth(), label = { Text("Parol") }, singleLine = true,
+            visualTransformation = if (showPass) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+            trailingIcon = { uz.lokmago.restaurant.ui.components.PasswordEye(showPass, Cr.Muted) { showPass = !showPass } },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password), shape = RoundedCornerShape(16.dp), colors = colors)
         error?.let { Text(it, color = Cr.Red, fontSize = 13.sp, modifier = Modifier.padding(top = 10.dp)) }
         Spacer(Modifier.height(20.dp))
