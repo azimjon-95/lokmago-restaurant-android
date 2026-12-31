@@ -20,12 +20,12 @@ fun q(v: String) = "\"" + v.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
 android {
     namespace = "uz.lokmago.restaurant"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
-        applicationId = "uz.lokmago.restaurant"
+        applicationId = "uz.lgobusiness.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = env("VERSION_CODE", "1").toInt()   // +1 on every Play release
         versionName = env("VERSION_NAME", "1.0.0")
 
